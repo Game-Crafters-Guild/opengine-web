@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My first scene</title>
+<style>body { margin: 0 } canvas { display: block; width: 100vw; height: 100vh }</style>
+<canvas></canvas>
+<script type="module">
+  try {
+    const { Engine, Light, OrbitControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.1-alpha.1/openengine.mjs');
+    const canvas = document.querySelector('canvas');
+    const engine = await Engine.create({ canvas });
+    const scene = engine.scene;
+    engine.run();
+
+    scene.create({ name: 'Floor', mesh: 'Plane', scale: [20, 1, 20] });   // 20 m by 20 m
+
+    const controls = new OrbitControls(scene.camera);
+    controls.minElevation = 2;   // degrees above the floor: the camera never goes below it
+
+    const stone = scene.createMaterial({ baseColor: 'tan', roughness: 0.9 });
+    scene.create({ name: 'Pedestal', mesh: 'Cube', material: stone, position: [0, 0.5, 0] });
+
+    const bottle = await scene.load('https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/2bac6f8c57bf471df0d2a1e8a8ec023c7801dddf/Models/WaterBottle/glTF-Binary/WaterBottle.glb', { position: [0, 1, 0], scale: 4, anchor: 'Bottom' });   // it stands 1 m above the floor
+
+    controls.frame(bottle, { heading: 20, elevation: 10, seconds: 2 }).distance *= 1.5;
+
+    scene.sky.timeOfDay = 17.5;   // hours
+
+    const lamp = scene.create({ name: 'Lamp', position: [-0.8, 1.6, 0.8] });
+    lamp.set(Light, { type: 'Point', color: 'dodgerblue', intensity: 125_000 });   // lumens
+
+    engine.onFrame((dt) => { bottle.rotation.y += 30 * dt; });   // 30 degrees in each second
+
+    canvas.addEventListener('click', (event) => {
+        const hit = scene.pick(event);   // what the picture shows there; null for the sky
+        if (hit?.entity.name === 'Pedestal') stone.set({ baseColor: `hsl(${Math.round(360 * Math.random())} 50% 50%)` });
+    });
+
+    // Your next lines go above this one.
+  } catch (error) {
+    document.body.textContent = error.message;   // a start that fails says why on the page
+  }
+</script>
+</html>

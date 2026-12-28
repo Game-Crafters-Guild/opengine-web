@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenEngine in one file</title>
+<style>body { margin: 0 } canvas { display: block; width: 100vw; height: 100vh }</style>
+<canvas></canvas>
+<script type="module">
+  try {
+    const { Engine, OrbitControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.1-alpha.1/openengine.mjs');
+    const canvas = document.querySelector('canvas');
+    const engine = await Engine.create({ canvas });
+    // The address of your own model goes here: a .glb file on a host that lets other sites read it (CORS).
+    const model = await engine.scene.load('https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/2bac6f8c57bf471df0d2a1e8a8ec023c7801dddf/Models/WaterBottle/glTF-Binary/WaterBottle.glb');
+    new OrbitControls(engine.scene.camera).frame(model);   // drag to orbit, wheel to zoom
+    engine.run();
+  } catch (error) {
+    document.body.textContent = error.message;   // a start that fails says why on the page
+  }
+</script>
+</html>

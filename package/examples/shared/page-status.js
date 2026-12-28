@@ -66,35 +66,29 @@ export function setStatus(text, downloading = false) {
 
 /**
  * An onProgress for a download (the engine's, or a model's) that shows "Loading <label> 37%"
- * as the status and fills the bar along the page's top edge from empty; the engine's phases add
- * up. A percentage, not megabytes: the bytes are the network's only when the host sends their
- * length. The bar runs without a value while a size is unknown, and once every byte is in when
- * the status then says `whenDownloaded` (work that follows the download, of unknown length).
+ * as the status and fills the bar along the page's top edge. A percentage, not megabytes: the
+ * bytes are the network's only when the host sends their length. The bar has no value while a
+ * size is unknown, and after the last byte, when the status says `whenDownloaded`.
  * @param {string} label @param {string} [whenDownloaded]
  */
 export function downloadProgress(label, whenDownloaded) {
     const bar = /** @type {HTMLProgressElement} */ (document.querySelector('progress.download'));
     bar.value = 0;
-    /** @type {Map<string, { loaded: number, total: number }>} */
-    const phases = new Map();
-    return (/** @type {import('@game-crafters-guild/openengine-web').LoadProgress} */ { phase, loaded, total }) => {
-        phases.set(phase, { loaded, total });
-        const all = [...phases.values()];
+    return (/** @type {import('@game-crafters-guild/openengine-web').LoadProgress} */ { loaded, total }) => {
         bar.hidden = false;
-        if (all.some((one) => !one.total)) {
+        if (!total) {
             bar.removeAttribute('value');
             setStatus(`Loading ${label}...`, true);
             return;
         }
-        const sum = all.reduce((sum, one) => ({ loaded: sum.loaded + one.loaded, total: sum.total + one.total }));
-        if (sum.loaded === sum.total && whenDownloaded) {
+        if (loaded === total && whenDownloaded) {
             bar.removeAttribute('value');
             setStatus(whenDownloaded, true);
             return;
         }
-        const percent = `${Math.floor((100 * sum.loaded) / sum.total)}%`;
-        bar.max = sum.total;
-        bar.value = sum.loaded;
+        const percent = `${Math.floor((100 * loaded) / total)}%`;
+        bar.max = total;
+        bar.value = loaded;
         setStatus(`Loading ${label} ${percent}`, true);
     };
 }
@@ -156,8 +150,8 @@ function turnedAbout(point, centre, degrees) {
  * @param {import('@game-crafters-guild/openengine-web').Model} model @param {Shape} shape @param {number} degrees
  */
 export function turnAbout(model, shape, degrees) {
-    model.transform.position.set(...turnedAbout(model.transform.position, shape.center, degrees));
-    model.transform.rotateWorldY(degrees);
+    model.position.set(...turnedAbout(model.position, shape.center, degrees));
+    model.rotateWorldY(degrees);
 }
 
 /**
@@ -180,9 +174,9 @@ function turnFrom(rotation, rest) {
 export function standardise(model, yaw = 0) {
     const box = /** @type {import('@game-crafters-guild/openengine-web').Bounds | null} */ (model.bounds);
     if (!box) return null;
-    const reach = Math.max(box.size.x, box.size.y, box.size.z), k = model.transform.scale;
+    const reach = Math.max(box.size.x, box.size.y, box.size.z), k = model.scale;
     if (reach > 0) k.set((k.x * kModelReach) / reach, (k.y * kModelReach) / reach, (k.z * kModelReach) / reach);
-    const { center, size, min } = /** @type {import('@game-crafters-guild/openengine-web').Bounds} */ (model.bounds), q = model.transform.quaternion;
+    const { center, size, min } = /** @type {import('@game-crafters-guild/openengine-web').Bounds} */ (model.bounds), q = model.quaternion;
     const shape = { center, size, min, rest: { x: q.x, y: q.y, z: q.z, w: q.w } };
     turnAbout(model, shape, yaw);
     return shape;
@@ -199,10 +193,10 @@ export function fitStage(stage, shape) {
     if (!shape) return;
     const { center, size, min } = shape;
     const reach = Math.max(size.x, size.y, size.z);
-    stage.floor?.transform.position.set(center.x, min.y, center.z);
-    stage.floor?.transform.scale.set(3 * reach, 1, 3 * reach);   // floor.glb: a 1 m disc, opaque to 0.35 m, clear by 0.95 m
-    stage.gi?.transform.position.set(center.x, center.y, center.z);
-    stage.gi?.transform.scale.set(1.3 * reach, 1.3 * reach, 1.3 * reach);
+    stage.floor?.position.set(center.x, min.y, center.z);
+    stage.floor?.scale.set(3 * reach, 1, 3 * reach);   // floor.glb: a 1 m disc, opaque to 0.35 m, clear by 0.95 m
+    stage.gi?.position.set(center.x, center.y, center.z);
+    stage.gi?.scale.set(1.3 * reach, 1.3 * reach, 1.3 * reach);
 }
 
 /**

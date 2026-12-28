@@ -35,7 +35,7 @@ export function animationSection(page, { play, pause, setTitle }) {
     speedOutput.value = `${Number(slider.value).toFixed(2)}×`;
 
     return {
-        /** Lists the clips of the model now on screen and plays the first. @param {string[]} clips */
+        /** Lists the clips of the model now on screen and plays the first. @param {readonly string[]} clips */
         show: (clips) => {
             list.replaceChildren(...clips.map((clip) => new Option(clip, clip)));
             section.disabled = clips.length === 0;

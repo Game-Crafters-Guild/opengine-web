@@ -2,7 +2,7 @@
 html, body { margin: 0; height: 100%; background: #000; color: #eee; font: 13px/1.4 system-ui, sans-serif; }
 /* An element's own display never overrides its hidden attribute. */
 [hidden] { display: none !important; }
-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+canvas { display: block; width: 100%; height: 100%; }
 .panel { position: fixed; top: 16px; right: 16px; width: 260px; padding: 12px 14px; box-sizing: border-box;
     background: rgba(20, 22, 28, 0.78); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 10px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); color-scheme: dark; }

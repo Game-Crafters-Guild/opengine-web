@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A walk over the land</title>
+<style>
+  body { margin: 0 } canvas { display: block; width: 100vw; height: 100vh }
+  button { position: fixed; left: 24px; bottom: 24px; padding: 24px; touch-action: none; user-select: none; -webkit-user-select: none }
+  @media (hover: hover) { button { display: none } }   /* only a screen without a mouse needs it */
+</style>
+<canvas></canvas>
+<button>Walk</button>
+<script type="module">
+  try {
+    const { Engine, FlyControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.1-alpha.1/openengine.mjs');
+    const canvas = document.querySelector('canvas');
+    const engine = await Engine.create({ canvas });
+    const { input, scene } = engine, camera = scene.camera;
+
+    await scene.createTerrain();   // hills with grass; { relief: 'Mountain', surface: 'Snow' } is a mountain in the snow
+    scene.sky.timeOfDay = 10;   // hours
+
+    // 200 trees around the camera. Each stands on the land.
+    const bark = scene.createMaterial({ baseColor: 'saddlebrown', roughness: 0.9 });
+    const leaves = scene.createMaterial({ baseColor: 'darkolivegreen', roughness: 0.9 });
+    for (let i = 0; i < 200; ++i) {
+        const angle = 2 * Math.PI * Math.random(), distance = 10 + 140 * Math.sqrt(Math.random());
+        const x = distance * Math.sin(angle), z = distance * Math.cos(angle);
+        const size = 0.7 + 0.6 * Math.random();
+        const tree = scene.create({ name: 'Tree', position: [x, scene.heightAt(x, z) ?? 0, z], scale: size });
+        scene.create({ name: 'Trunk', parent: tree, mesh: 'Capsule', material: bark, position: [0, 1.5, 0], scale: [0.4, 2, 0.4] });
+        scene.create({ name: 'Crown', parent: tree, mesh: 'Sphere', material: leaves, position: [0, 5, 0], scale: [3.5, 5, 3.5] });
+    }
+
+    // A drag looks around. W, A, S and D or the arrow keys walk, and Shift runs.
+    const look = new FlyControls(camera);
+    look.speed = 0;
+    // On a phone a finger that holds the button walks ahead, and another one looks around.
+    const button = document.querySelector('button');
+    let isHeld = false;
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel']) button.addEventListener(type, () => { isHeld = type === 'pointerdown'; });
+    engine.onFrame((dt) => {
+        const heading = camera.rotation.y * Math.PI / 180;
+        const step = isHeld ? { x: Math.sin(heading), z: Math.cos(heading) } : input.moveSeenFrom(camera);
+        const way = (input.isKeyDown('ShiftLeft') ? 6 : 3) * dt;   // meters in each second
+        const x = camera.position.x + way * step.x, z = camera.position.z + way * step.z, ground = scene.heightAt(x, z);
+        if (ground !== null) camera.position = [x, ground + 1.7, z];   // the eyes of a person; the walk ends where the land ends
+    });
+    engine.run();
+  } catch (error) {
+    document.body.textContent = error.message;   // a start that fails says why on the page
+  }
+</script>
+</html>

@@ -2,7 +2,7 @@
 html, body { margin: 0; height: 100%; background: #000; color: #eee; font: 13px/1.4 system-ui, sans-serif; }
 /* An element's own display never overrides its hidden attribute. */
 [hidden] { display: none !important; }
-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+canvas { display: block; width: 100%; height: 100%; }
 .panel { position: fixed; top: 16px; right: 16px; width: 260px; padding: 12px 14px; box-sizing: border-box;
     background: rgba(20, 22, 28, 0.78); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 10px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
@@ -27,6 +27,9 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .panel input[type=file] { display: none; }
 .panel .hint, .panel output[name=status] { display: block; margin: 6px 0 0; color: #9aa3ad; font-size: 12px; }
 .panel button { width: 100%; margin-top: 10px; }
+/* Two buttons share a row, so the open panel fits a 1264x625 page without scrolling. */
+.panel .buttons { display: flex; gap: 8px; }
+.panel .buttons button { flex: 1 1 auto; width: auto; }
 /* The Animation section under a rule; while disabled its controls fade, its title and note stay legible. */
 .panel fieldset { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.12); }
 .panel fieldset:disabled { opacity: 1; }
@@ -51,6 +54,10 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .panel[open] .summary-progress { display: none; }
 .panel kbd { font: 12px ui-monospace, monospace; padding: 0 4px; border: 1px solid #667; border-radius: 3px; }
 body.dragging .panel { outline: 2px dashed #6cf; }
+/* The copied page, for a copy by hand. */
+.copied-page { width: min(720px, calc(100% - 32px)); box-sizing: border-box; color-scheme: dark; border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 10px; }
+.copied-page textarea { width: 100%; height: 50vh; box-sizing: border-box; font: 12px/1.4 ui-monospace, monospace; }
 /* The canvas's left edge, clear of the panel: the frame-rate readout at the top and the model's
    credit at the bottom, small and whole while its model is on screen; on a narrow page, where the
    panel is a strip along the bottom, the credit leads at the top and the readout follows it. */

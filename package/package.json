@@ -1,38 +1,70 @@
 {
   "name": "@game-crafters-guild/openengine-web",
-  "version": "2026.11.0-alpha.2",
+  "version": "2026.12.1-alpha.1",
   "description": "The engine on a web page: a WebGPU renderer and an ECS behind a small TypeScript API.",
+  "keywords": [
+    "webgpu",
+    "3d",
+    "game-engine",
+    "renderer",
+    "ecs",
+    "gltf",
+    "wasm"
+  ],
+  "homepage": "https://openengine.dev/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Game-Crafters-Guild/OpenEngine.git",
+    "directory": "Apps/WebLibrary"
+  },
+  "bugs": "https://github.com/Game-Crafters-Guild/OpenEngine/issues",
   "license": "MIT",
   "type": "module",
-  "types": "./opengine.d.ts",
+  "types": "./openengine.d.ts",
   "exports": {
     ".": {
-      "types": "./opengine.d.ts",
-      "default": "./opengine.mjs"
+      "types": "./openengine.d.ts",
+      "default": "./openengine.mjs"
     },
+    "./coi-serviceworker.js": "./coi-serviceworker.js",
     "./package.json": "./package.json"
   },
   "files": [
+    "CHANGELOG.md",
     "LICENSE",
     "README.md",
     "THIRD_PARTY_NOTICES.md",
-    "coi-serviceworker.LICENSE",
+    "TUTORIAL.md",
     "coi-serviceworker.js",
-    "components.d.ts",
+    "generated/components.d.ts",
+    "generated/wrong-names.d.ts",
+    "jsdelivr.js",
     "llms.txt",
-    "opengine-core-binding.js",
-    "opengine-core.gepak",
-    "opengine-core.mt.js",
-    "opengine-core.mt.wasm",
-    "opengine-core.st.js",
-    "opengine-core.st.wasm",
-    "opengine.d.ts",
-    "opengine.mjs",
-    "types/components.d.ts",
+    "openengine-core.mt.89c38401ad.wasm",
+    "openengine-core.mt.a7b7d40516.js",
+    "openengine-core.pack.06ce00930a.wasm",
+    "openengine-core.st.13e385ca86.js",
+    "openengine-core.st.54be7978c2.wasm",
+    "openengine-layers.pack.8ba8a3f361.wasm",
+    "openengine-lens-dirt.pack.92d6c181e2.wasm",
+    "openengine-mixer.0929ad92c1.wasm",
+    "openengine-mixer.67fcc449ec.js",
+    "openengine-moon.pack.ad071b0fe3.wasm",
+    "openengine-sea.pack.88a15f5e99.wasm",
+    "openengine-terrain.pack.f313b62788.wasm",
+    "openengine.d.ts",
+    "openengine.mjs",
     "examples/"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "./coi-serviceworker.js"
+  ],
+  "jsdelivr": "jsdelivr.js",
+  "esm.sh": {
+    "bundle": false
+  },
   "publishConfig": {
     "tag": "alpha"
-  }
+  },
+  "private": true
 }
