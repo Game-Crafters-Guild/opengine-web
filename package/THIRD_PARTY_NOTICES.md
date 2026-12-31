@@ -23956,7 +23956,7 @@ Every asset an example uses, with its source and license. Sample models are load
 
 ## The two helmets: single-file copies
 
-The Khronos repository ships SciFiHelmet and FlightHelmet only as a `.gltf` with separate buffer and image files. A page loads one file per model, so the demo site hosts a `.glb` of each, made once with a plain embed: no Draco compression and no texture re-encoding.
+The Khronos repository ships SciFiHelmet and FlightHelmet only as a `.gltf` with separate buffer and image files. The demo site hosts a `.glb` of each, one file and one request, made once with a plain embed: no Draco compression and no texture re-encoding.
 
 - Source: KhronosGroup/glTF-Sample-Assets at commit `edc7c9e67c639d230715049ee31f9a96a6babbbe`, `Models/<name>/glTF/`.
 - Tool: gltf-pipeline 4.1.0 with cesium 1.121.0 pinned beside it (gltf-pipeline's unpinned cesium dependency fails at the current release).

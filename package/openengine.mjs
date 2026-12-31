@@ -10,6 +10,7 @@ var kOutOfMemory = -3;
 var kGameEnded = -4;
 var kNoFileMaterial = 1;
 var kNoDaylight = 2;
+var kLightOnItsWay = 2;
 var kInvalidAsset = 0;
 var LogLevel = { Info: 2, Warning: 3, Error: 4 };
 var EntrySceneState = { Loading: 0, InWorld: 1 };
@@ -68,6 +69,10 @@ var PickHitOffset = {
   /** float32: meters from the camera to the point. */
   distance: 52
 };
+var kReliefs = { Flat: 0, Rolling: 1, Smooth: 2, Rugged: 3, Mountain: 4 };
+var kSurfaces = { Temperate: 0, Snow: 1 };
+var kSceneLooks = { Afternoon: 0 };
+var kButtons = { Left: 0, Right: 1, Middle: 2 };
 var kAbiCalls = {
   ge_request_gpu: "Engine.create",
   ge_create: "Engine.create",
@@ -246,6 +251,8 @@ var CallContract = class {
   queryRunning = false;
   /** True while engine.onBeforeRender calls the page: the engine is done with the world of this frame, and the picture is next. */
   pictureIsNext = false;
+  /** From a change of the scene by the page until the next frame: the engine measured its last frame before that change. */
+  changedSinceFrame = false;
   /** Counts the calls that can have changed the world, and the end of the engine; starts again after kMostChanges. */
   m_Changes = 0;
   /**
@@ -379,7 +386,10 @@ function guardCall(name, work, module, contract) {
   const changesWorld = !kWorldReads.has(name), changesScene = kSceneChanges.has(name);
   return (a, b, c, d, e, f) => {
     contract.check(work);
-    if (changesScene) contract.checkMayChange(work);
+    if (changesScene) {
+      contract.checkMayChange(work);
+      contract.changedSinceFrame = true;
+    }
     const target = module();
     try {
       return target[name](a, b, c, d, e, f);
@@ -1210,7 +1220,10 @@ var QueryImpl = class {
     bridge.contract.checkNoQuery(call);
     const abi = bridge.abi;
     const n = this.#columns.length;
-    if (readCount < n) bridge.contract.checkMayChange("query.forEachChunk with 'write'");
+    if (readCount < n) {
+      bridge.contract.checkMayChange("query.forEachChunk with 'write'");
+      bridge.contract.changedSinceFrame = true;
+    }
     const ids = bridge.queryBlock(), strides = ids + 8 * n, addresses = strides + 4 * n, count2 = addresses + 4 * (n + 1);
     const typeIds = new BigUint64Array(abi.HEAPU8.buffer, ids, n);
     this.#columns.forEach((column, i) => {
@@ -2056,7 +2069,9 @@ var Bridge = class {
 };
 
 // src/build-stamp.ts
-var kPackageVersion = "2026.12.1-alpha.1";
+var kPackageVersion = "2026.12.30-alpha.2";
+var kEngineVersion = "2026.12.1-alpha.2";
+var kCallsKey = "359451236a904af6";
 
 // src/canvas-claim.ts
 var kSizeAttributes = ["width", "height"];
@@ -2114,22 +2129,22 @@ function claimCanvas(canvas) {
 // src/engine-files.ts
 var kPackageHelp = `Load the page again: an old copy of a page asks for files that a newer release replaced. If the error stays, publish the openengine-* files of @game-crafters-guild/openengine-web ${kPackageVersion} (the release of this library). Vite, webpack 5 and Next.js copy them by themselves. When the development server of Vite 7 or older does not find them, put optimizeDeps: { exclude: ['@game-crafters-guild/openengine-web'] } in vite.config. With another bundler, copy the files to a folder of your site and pass its address as coreUrl.`;
 var kGlue = {
-  st: { name: "openengine-core.st.13e385ca86.js", bytes: 251304, url: () => new URL("./openengine-core.st.13e385ca86.js", import.meta.url) },
-  mt: { name: "openengine-core.mt.a7b7d40516.js", bytes: 273587, url: () => new URL("./openengine-core.mt.a7b7d40516.js", import.meta.url) }
+  st: { name: "openengine-core.st.5c2e29a491.js", bytes: 251250, url: () => new URL("./openengine-core.st.5c2e29a491.js", import.meta.url) },
+  mt: { name: "openengine-core.mt.a69836271f.js", bytes: 273483, url: () => new URL("./openengine-core.mt.a69836271f.js", import.meta.url) }
 };
 var kWasm = {
-  st: { name: "openengine-core.st.54be7978c2.wasm", bytes: 22762110, url: () => new URL("./openengine-core.st.54be7978c2.wasm", import.meta.url) },
-  mt: { name: "openengine-core.mt.89c38401ad.wasm", bytes: 23764656, url: () => new URL("./openengine-core.mt.89c38401ad.wasm", import.meta.url) }
+  st: { name: "openengine-core.st.793373e337.wasm", bytes: 22809859, url: () => new URL("./openengine-core.st.793373e337.wasm", import.meta.url) },
+  mt: { name: "openengine-core.mt.9103d83826.wasm", bytes: 23812071, url: () => new URL("./openengine-core.mt.9103d83826.wasm", import.meta.url) }
 };
 var kMixerScript = { name: "openengine-mixer.67fcc449ec.js", bytes: 2322, url: () => new URL("./openengine-mixer.67fcc449ec.js", import.meta.url) };
 var kMixerWasm = { name: "openengine-mixer.0929ad92c1.wasm", bytes: 58203, url: () => new URL("./openengine-mixer.0929ad92c1.wasm", import.meta.url) };
-var kPack = [{ name: "openengine-core.pack.06ce00930a.wasm", bytes: 3043725, url: () => new URL("./openengine-core.pack.06ce00930a.wasm", import.meta.url) }];
-var kTerrain = [{ name: "openengine-terrain.pack.f313b62788.wasm", bytes: 282755, url: () => new URL("./openengine-terrain.pack.f313b62788.wasm", import.meta.url) }];
+var kPack = [{ name: "openengine-core.pack.3321bbc028.wasm", bytes: 2829620, url: () => new URL("./openengine-core.pack.3321bbc028.wasm", import.meta.url) }];
+var kTerrain = [{ name: "openengine-terrain.pack.d0fdceeab0.wasm", bytes: 275446, url: () => new URL("./openengine-terrain.pack.d0fdceeab0.wasm", import.meta.url) }];
 var kByNeed = {
-  layers: [{ name: "openengine-layers.pack.8ba8a3f361.wasm", bytes: 1477623, url: () => new URL("./openengine-layers.pack.8ba8a3f361.wasm", import.meta.url) }],
-  moon: [{ name: "openengine-moon.pack.ad071b0fe3.wasm", bytes: 1160575, url: () => new URL("./openengine-moon.pack.ad071b0fe3.wasm", import.meta.url) }],
-  "lens-dirt": [{ name: "openengine-lens-dirt.pack.92d6c181e2.wasm", bytes: 3084799, url: () => new URL("./openengine-lens-dirt.pack.92d6c181e2.wasm", import.meta.url) }],
-  sea: [{ name: "openengine-sea.pack.88a15f5e99.wasm", bytes: 440169, url: () => new URL("./openengine-sea.pack.88a15f5e99.wasm", import.meta.url) }]
+  layers: [{ name: "openengine-layers.pack.a348c28f4b.wasm", bytes: 1434301, url: () => new URL("./openengine-layers.pack.a348c28f4b.wasm", import.meta.url) }],
+  moon: [{ name: "openengine-moon.pack.bcc925b9e5.wasm", bytes: 1160575, url: () => new URL("./openengine-moon.pack.bcc925b9e5.wasm", import.meta.url) }],
+  "lens-dirt": [{ name: "openengine-lens-dirt.pack.6f6a8a1c9b.wasm", bytes: 3084799, url: () => new URL("./openengine-lens-dirt.pack.6f6a8a1c9b.wasm", import.meta.url) }],
+  sea: [{ name: "openengine-sea.pack.d0e085a4ab.wasm", bytes: 440169, url: () => new URL("./openengine-sea.pack.d0e085a4ab.wasm", import.meta.url) }]
 };
 var kViteScripts = /\/node_modules\/\.(?:[^/]+\/)+deps\/(?=[^/]+$)/;
 var kPackageFolder = "/node_modules/@game-crafters-guild/openengine-web/";
@@ -2307,8 +2322,8 @@ function requireEntityId(name, value) {
   const shown2 = typeof value === "bigint" ? `${value}n` : String(value);
   throw new TypeError(`${name}: an entity id is a bigint from 0n to 2n ** 64n - 1n, as ge_entity_create returns it; got ${shown2} (${typeof value}).`);
 }
-function checkEntityArguments(name, call) {
-  if (call.length > kNamedArguments) throw new Error(`${name} has ${call.length} arguments, and checkEntityArguments passes ${kNamedArguments} on: name the others there.`);
+function checkEntityArguments(name, call, count2) {
+  if (count2 > kNamedArguments) throw new Error(`${name} has ${count2} arguments, and checkEntityArguments passes ${kNamedArguments} on: name the others there.`);
   const isFirst = kEntityArguments[name].includes(0), isSecond = kEntityArguments[name].includes(1);
   return (a, b, c, d, e, f) => {
     if (isFirst) requireEntityId(name, a);
@@ -2392,7 +2407,7 @@ function adaptModule(module, answers, downloads) {
   }
   for (const name of Object.keys(kEntityArguments)) {
     const call = abi[name];
-    abi[name] = call && checkEntityArguments(name, call);
+    abi[name] = call && checkEntityArguments(name, call, module[`_${name}`].length);
   }
   Object.defineProperty(abi, "HEAPU8", { get: memoryReader(module), enumerable: true });
   return Object.assign(abi, answers, downloads);
@@ -2633,6 +2648,15 @@ function browserHost() {
   };
 }
 
+// src/html-page.ts
+var kPageStartBytes = 1024;
+function isHtmlPage(type, body) {
+  const saysPage = type?.toLowerCase().startsWith("text/html") ?? false;
+  if (!body) return saysPage;
+  const start = new TextDecoder().decode(body.subarray(0, kPageStartBytes)).trimStart();
+  return saysPage ? start.startsWith("<") : /^<(?:!doctype\s+html|html)\b/i.test(start);
+}
+
 // src/linked-signal.ts
 function linkedController(outer) {
   const controller = new AbortController(), end = () => controller.abort(outer.reason);
@@ -2652,15 +2676,18 @@ var FileCount = class {
   m_Decoded = 0;
   m_IsWhole = false;
   /** Content-Length, or 0 without one. */
-  m_Length;
+  m_Length = 0;
   /** The decompressed size, when the page knows it beforehand; else 0. */
   m_DecodedBytes;
   /** The response says that it is compressed, or its body read past Content-Length. */
-  m_IsEncoded;
-  constructor({ headers }, decodedBytes = 0) {
+  m_IsEncoded = false;
+  constructor(decodedBytes = 0) {
+    this.m_DecodedBytes = decodedBytes;
+  }
+  /** The server answered, and the body follows. */
+  start({ headers }) {
     const length2 = Number(headers.get("Content-Length")), encoding = headers.get("Content-Encoding");
     this.m_Length = length2 > 0 ? length2 : 0;
-    this.m_DecodedBytes = decodedBytes;
     this.m_IsEncoded = !!encoding && encoding !== "identity";
   }
   get isWhole() {
@@ -2670,7 +2697,7 @@ var FileCount = class {
     this.m_Decoded += bytes;
     if (this.m_Length && this.m_Decoded > this.m_Length) this.m_IsEncoded = true;
   }
-  /** The whole body arrived. */
+  /** The whole body arrived, or no more of it comes and the download is complete without the rest. */
   end() {
     this.m_IsWhole = true;
   }
@@ -2693,15 +2720,19 @@ var FileCount = class {
   }
 };
 var DownloadReport = class {
-  m_Files;
+  m_Files = [];
   m_OnProgress;
   m_Signal;
   m_Reported = -1;
-  constructor(files, onProgress, signal) {
-    this.m_Files = files;
+  constructor(onProgress, signal) {
     this.m_OnProgress = onProgress;
     this.m_Signal = signal;
-    this.update();
+  }
+  /** One more file of the download, with its decompressed size when the page knows it beforehand. */
+  add(decodedBytes = 0) {
+    const file = new FileCount(decodedBytes);
+    this.m_Files.push(file);
+    return file;
   }
   /** Tells the page the bytes that arrived since the last call. */
   update() {
@@ -2710,13 +2741,18 @@ var DownloadReport = class {
     const loaded = each.reduce((sum, file) => sum + file.loaded, 0);
     if (loaded <= this.m_Reported && !isDone) return;
     this.m_Reported = loaded;
-    const isKnown = isDone || each.every(({ total }) => total > 0);
+    const isKnown = this.m_Files.every(({ isWhole }, index) => isWhole || each[index].total > 0);
     this.m_OnProgress({ loaded, total: isKnown ? each.reduce((sum, file) => sum + file.total, 0) : 0 });
   }
 };
 async function trackDownload(files, onProgress, signal) {
-  const counts = files.map(({ copy, decodedBytes }) => new FileCount(copy, decodedBytes));
-  const report = new DownloadReport(counts, onProgress, signal);
+  const report = new DownloadReport(onProgress, signal);
+  const counts = files.map(({ copy, decodedBytes }) => {
+    const count2 = report.add(decodedBytes);
+    count2.start(copy);
+    return count2;
+  });
+  report.update();
   await Promise.all(files.map(async ({ copy }, index) => {
     const count2 = counts[index];
     const broken = await readChunks(copy, ({ byteLength }) => {
@@ -2726,6 +2762,10 @@ async function trackDownload(files, onProgress, signal) {
     if (!broken) count2.end();
     if (counts.every(({ isWhole }) => isWhole)) report.update();
   }));
+}
+function dropAnswer(response) {
+  response.body?.cancel().catch(() => {
+  });
 }
 async function readChunks(response, onChunk) {
   const reader = response.body?.getReader();
@@ -2750,9 +2790,10 @@ async function requestFile(file, signal, cache = "default") {
   const response = await fetch(file.url, { signal, cache }).catch((error) => {
     throw signal.aborted ? error : missingFile(file, String(error));
   });
-  if (!response.ok) throw missingFile(file, `HTTP ${response.status}`);
-  if (response.headers.get("Content-Type")?.toLowerCase().startsWith("text/html")) throw missingFile(file, "the server sent a web page in its place");
-  return response;
+  const isPage = isHtmlPage(response.headers.get("Content-Type"));
+  if (response.ok && !isPage) return response;
+  dropAnswer(response);
+  throw missingFile(file, response.ok ? "the server sent a web page in its place" : `HTTP ${response.status}`);
 }
 async function requestFiles(files, signal, track) {
   const responses = await Promise.all(files.map((file) => requestFile(file, signal)));
@@ -2841,9 +2882,7 @@ function startModule(createModule, files, wasm, canvas, signal, log) {
     void stopped.then((reason) => reject(stoppedError("Engine.create", reason)));
     const module = {
       canvas,
-      // The first sound of the page loads them (WorkletBackend.cpp).
       geMixerFiles: { script: files.mixer.script.url, wasm: files.mixer.wasm.url, help: files.mixer.wasm.help },
-      // The glue passes the abort of a worker on to here, before the worker's error.
       onAbort: tell,
       gpuPowerPreference: adapterOptions().powerPreference,
       // The glue waits on the callback alone: a failed compile rejects through here.
@@ -2923,9 +2962,15 @@ var PageLog = class {
 // src/project-files.ts
 var kManifestName = "game-manifest.json";
 var kDevelopmentMark = "-dev.";
+var kPackage = "@game-crafters-guild/openengine-web";
 var kExpected = "project takes the address of the folder of an exported game, such as './game/'";
 var kManifestHelp = `The option ${kExpected}: the folder that has ${kManifestName} in it.`;
 var kGameFileHelp = "Load the page again: an old copy of a page asks for files that a newer export replaced. If the error stays, publish all files of the exported game again, as they are.";
+function misfit(folder, release, engine, library) {
+  const isSameVersion = engine === library.engine;
+  const install = !release.includes(kDevelopmentMark) ? `, or install ${kPackage}@${release}` : !engine ? "" : `, or install ${isSameVersion ? "another" : "the"} version of the package whose entry in CHANGELOG.md names engine ${engine}`;
+  return `The game in ${folder} does not fit this library: the game has ${engine ? `engine ${engine}` : `the engine of release ${release}`}, and ${kPackage} ${library.version} calls ${isSameVersion ? "another build of that engine" : `engine ${library.engine}`}. Export the game again with ${isSameVersion ? "the build of the editor that this library is from" : `the editor ${library.engine}`}${install}.`;
+}
 async function readManifest(folder, signal) {
   const file = { name: kManifestName, url: new URL(kManifestName, folder).href, help: kManifestHelp };
   const response = await requestFile(file, signal, "no-cache");
@@ -2936,15 +2981,10 @@ async function readManifest(folder, signal) {
     throw new OpenEngineError("LoadFailed", `Could not read ${kManifestName} from ${file.url} (${String(error)}). ${kGameFileHelp}`, { cause: error });
   }
 }
-async function projectFiles(build, project2, resolveUrl, version, signal) {
+async function projectFiles(build, project2, resolveUrl, library, signal) {
   const folder = folderAddress(String(project2), resolveUrl, kExpected);
-  const { release, gameId, cores, mixer, pack, byNeed } = await readManifest(folder, signal);
-  if (release !== version) {
-    throw new OpenEngineError(
-      "VersionMismatch",
-      `The game in ${folder} was exported with release ${release}, and the page uses library ${version}. ` + (release.includes(kDevelopmentMark) ? `Export the game again with the editor of ${version}.` : `Run npm install @game-crafters-guild/openengine-web@${release}, or export the game again with the editor of ${version}.`)
-    );
-  }
+  const { release, engine, calls, gameId, cores, mixer, pack, byNeed } = await readManifest(folder, signal);
+  if (calls !== library.calls) throw new OpenEngineError("VersionMismatch", misfit(folder, release, engine, library));
   const core = cores[build];
   if (!core) {
     throw new OpenEngineError("LoadFailed", build === "st" ? `The game in ${folder} has only the threaded build, and this page runs no threads. Serve the page with the headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp, as the serve.py in that folder does, or export the game with both builds.` : `The game in ${folder} has only the single-threaded build. Give Engine.create threads: 'Off', or export the game with both builds.`);
@@ -3532,10 +3572,11 @@ function sunHeight({ sunPath, latitude, dayOfYear, customAxisAltitude, customNoo
 }
 function exposureText(scene, camera, hasPicture) {
   const settings = camera.page.get(Camera), { exposureControl, exposureCompensation } = settings;
-  const meter = exposureControl === "Auto" ? null : scene.bridge.lightMeter(camera.engineId), light = meter && hasPicture ? meter.light : "unknown";
+  const meter = exposureControl === "Auto" ? null : scene.bridge.lightMeter(camera.engineId);
+  const light = meter && hasPicture && !scene.bridge.contract.changedSinceFrame ? meter.light : "unknown";
   const volumes = typeof light === "object" ? tenth(light.manualEv - light.autoEv - exposureCompensation) : 0;
   const more = `${compensation(exposureCompensation)}${volumes === 0 ? "" : `${compensation(volumes)} from the volumes here`}`;
-  return `Exposure: ${exposureControl}${meter ? exposureValue(settings, meter.setEv) : ""}${more}.${meter && hasPicture ? meterText(camera, meter) : ""}`;
+  return `Exposure: ${exposureControl}${meter ? exposureValue(settings, meter.setEv) : ""}${more}.${meter && hasPicture ? meterText(camera, { ...meter, light }) : ""}`;
 }
 function compensation(stops) {
   return stops === 0 ? "" : `, ${stops > 0 ? "+" : ""}${number(stops)} EV of compensation`;
@@ -3553,7 +3594,7 @@ function exposureValue({ exposureControl, exposure, manualExposureEV, aperture, 
   }
 }
 function meterText(camera, { setEv, light }) {
-  if (light === "unknown") return " What the light here asks for is not known yet: call engine.describe() again after some frames.";
+  if (light === "unknown") return " The light here is not measured yet. For its number write in one line: await engine.whenReady(); console.log(engine.describe());";
   if (light === "none") return ` Neither the sun nor the sky lights the place, and the meter does not count lamps. For an exposure that follows the picture, lamps too: ${lineFor(followPicture(camera))}.`;
   const stops = setEv - light.manualEv, asks = `EV ${stop(light.autoEv)}, lamps not counted`;
   if (Math.abs(stops) <= kStopsThatFit) return ` The light here asks for about ${asks}.`;
@@ -4756,6 +4797,19 @@ function refuseSingle(entity) {
   const text = single.isBelow ? `${single.name} is below this entity, and a scene has one. Set its parent to null first.` : `this is ${single.name}, and a scene has one.`;
   throw new OpenEngineError("InvalidArgument", `entity.clone: ${text}`);
 }
+function copyFiles(entity, copy, call) {
+  const { bridge, owner } = entity;
+  copy.file = entity.file;
+  if (entity.file || entity.mesh) return;
+  const below = bridge.entityDescendants(entity.engineId, call);
+  if (!below.some((id) => owner.fileOf(id))) return;
+  const copies = bridge.entityDescendants(copy.engineId, call);
+  if (copies.length !== below.length) return;
+  below.forEach((id, i) => {
+    const file = owner.fileOf(id);
+    if (file) owner.entityFor(copies[i]).file = file;
+  });
+}
 function cloneEntity(entity, options) {
   const { bridge, engineId, owner } = entity, call = "entity.clone";
   entity.assertAlive();
@@ -4771,6 +4825,7 @@ function cloneEntity(entity, options) {
   try {
     applyPlace(copy.page, place2);
     copy.takeOwnMaterials();
+    copyFiles(entity, copy, call);
     return copy.page;
   } catch (error) {
     copy.destroy();
@@ -5289,7 +5344,7 @@ var EntityImpl = class {
   m_Version;
   /** scene.create or scene.load gave the page this entity. */
   madeForPage = false;
-  /** The name of the file that scene.load made this entity from; empty for every other one. */
+  /** The name of the file that scene.load made this entity from, or the one that it is a copy of; empty for every other one. */
   file = "";
   /** The built-in mesh that scene.create gave this entity; empty for every other one. */
   mesh = "";
@@ -5718,7 +5773,11 @@ var ErrorLog = class {
       if (this.m_Noted.has(error)) return;
       this.m_Noted.add(error);
     }
-    const text = textOf(error), count2 = this.m_Counts.get(text) ?? 0;
+    this.count(textOf(error));
+  }
+  /** One more error with `text`. */
+  count(text) {
+    const count2 = this.m_Counts.get(text) ?? 0;
     this.m_Counts.delete(text);
     this.m_Counts.set(text, count2 + 1);
     if (this.m_First.size < kFirstTexts) this.m_First.add(text);
@@ -5812,7 +5871,6 @@ function fitDistance(subject, elevation, height, aspect) {
 
 // src/page-input.ts
 var kKeys = "KeyboardEvent.code, such as 'KeyW', 'Space' or 'ArrowUp'";
-var kButtons = { Left: 0, Right: 1, Middle: 2 };
 var g_Move = new Float64Array(2);
 var g_Basis3 = new Float64Array(9);
 var g_Up = g_Basis3.subarray(3, 6);
@@ -6222,11 +6280,14 @@ closeNames(PageEngine, {
 
 // src/whole-frames.ts
 var kWholeFrames = 3;
+var kMostUnlitFrames = 64;
 var WholeFrames = class {
   m_InARow = 0;
+  m_Unlit = 0;
   /** Counts one more frame; true when it shows all that the page set before the call. */
-  count(isWhole) {
-    this.m_InARow = isWhole ? this.m_InARow + 1 : 0;
+  count(picture) {
+    if (picture === "unlit") ++this.m_Unlit;
+    this.m_InARow = picture === "whole" || picture === "unlit" && this.m_Unlit > kMostUnlitFrames ? this.m_InARow + 1 : 0;
     return this.m_InARow >= kWholeFrames;
   }
 };
@@ -6255,15 +6316,15 @@ var ReadyWaits = class {
   }
   /** Resolves the calls that have waited long enough. */
   read(frame) {
-    const isComplete = frame.isWhole && frame.openFiles.size === 0, last = this.m_LastFrame;
-    const engineWorks = !frame.isWhole && frame.heldBy === null;
+    const picture = frame.openFiles.size === 0 ? frame.picture : "open", last = this.m_LastFrame;
+    const engineWorks = frame.picture === "open" && frame.heldBy === null;
     const filesMove = frame.arrivedBytes !== last?.arrivedBytes || frame.openFiles.size !== last.openFiles.size;
     this.m_LastFrame = frame;
-    this.m_SecondsWithoutMove = isComplete || engineWorks || filesMove || !last ? 0 : this.m_SecondsWithoutMove + Math.min((frame.timeMs - last.timeMs) / 1e3, kMaxFrameSeconds);
+    this.m_SecondsWithoutMove = picture !== "open" || engineWorks || filesMove || !last ? 0 : this.m_SecondsWithoutMove + Math.min((frame.timeMs - last.timeMs) / 1e3, kMaxFrameSeconds);
     const standsStill = this.m_SecondsWithoutMove >= kMaxSecondsWithoutMove;
     if (standsStill) this.warnOf(frame);
     const gameShows = frame.gameHasShown && frame.openFiles.size === 0;
-    const ready = this.m_Open.filter((wait) => wait.frames.count(isComplete) || standsStill || gameShows && wait.waitsForGame);
+    const ready = this.m_Open.filter((wait) => wait.frames.count(picture) || standsStill || gameShows && wait.waitsForGame);
     this.m_Open = this.m_Open.filter((wait) => !ready.includes(wait));
     if (!this.isWaiting) this.m_LastFrame = null;
     for (const { resolve } of ready) resolve();
@@ -6718,44 +6779,291 @@ async function playSound(scene, entity, url, options = {}) {
   });
 }
 
+// src/gltf-files.ts
+var kNoFolder = "a file that the visitor opened has no folder. Save the model as one .glb file";
+var kNoAddress = "the name makes no address. Correct it in the model";
+var kOnADisk = "the name is a path on the disk of its author. Put the file beside the model, and correct the name in the model";
+var kOtherSite = "a model gets files from its own site only. Put the file beside the model, and correct the name in the model";
+var kEmpty = "the file is empty";
+function addressOf(name, url) {
+  if (/^(?:blob|data):/i.test(url)) return kNoFolder;
+  const model = new URL(url);
+  let address;
+  try {
+    address = new URL(name, model);
+  } catch {
+    return kNoAddress;
+  }
+  if (address.protocol === model.protocol && address.host === model.host) {
+    address.hash = "";
+    return address;
+  }
+  return /^(?:file|[a-z]):$/.test(address.protocol) ? kOnADisk : kOtherSite;
+}
+var NamedFile = class {
+  /** Null for a file that the page does not ask for. */
+  address;
+  m_Name;
+  m_Bytes = null;
+  m_WhyNot;
+  /** What the model reads of it as a buffer; null while only pictures lie in it. */
+  m_NeededBytes = null;
+  constructor(name, address) {
+    const isRefused = typeof address === "string";
+    this.address = isRefused ? null : address.href;
+    this.m_Name = shortened(name);
+    this.m_WhyNot = isRefused ? address : "";
+  }
+  get bytes() {
+    return this.m_Bytes;
+  }
+  /** The model reads the first `bytes` of the file as a buffer. A size that is no number asks for none: the engine reports it. */
+  holdBuffer(bytes) {
+    this.m_NeededBytes = Math.max(this.m_NeededBytes ?? 0, Number(bytes) || 0);
+  }
+  /** What came of `address`: the bytes, or why there are none. */
+  take(answer) {
+    if (typeof answer === "string") this.m_WhyNot = answer;
+    else if (answer.byteLength === 0) this.m_WhyNot = kEmpty;
+    else this.m_Bytes = answer;
+  }
+  /** Why there are no bytes, as a sentence without its period. */
+  get absence() {
+    return `'${this.m_Name}' ${this.address ? `did not come from ${this.address}` : "was not fetched"}: ${this.m_WhyNot}`;
+  }
+  /** Why the model cannot load with what came, as the end of a sentence; null when it can, as without a picture. */
+  get refusal() {
+    if (this.m_NeededBytes === null) return null;
+    if (!this.m_Bytes) return `its file ${this.absence}`;
+    if (this.m_Bytes.byteLength >= this.m_NeededBytes) return null;
+    return `its file '${this.m_Name}' holds ${this.m_Bytes.byteLength} bytes, and the model needs ${this.m_NeededBytes}. Export the model again, or copy the whole file`;
+  }
+};
+function streamOf(view) {
+  const stream = view.extensions?.EXT_meshopt_compression;
+  return typeof stream === "object" ? stream : null;
+}
+function placesOf(view) {
+  const stream = streamOf(view);
+  return stream ? [view, stream] : [view];
+}
+function unreadBuffers(views) {
+  const unread = /* @__PURE__ */ new Set(), read = /* @__PURE__ */ new Set();
+  for (const view of views) {
+    const stream = streamOf(view);
+    (stream ? unread : read).add(view.buffer);
+    if (stream) read.add(stream.buffer);
+  }
+  for (const buffer of read) unread.delete(buffer);
+  return unread;
+}
+function pictureType(bytes) {
+  if (bytes[0] === 137 && bytes[1] === 80) return "image/png";
+  return bytes[0] === 255 && bytes[1] === 216 ? "image/jpeg" : void 0;
+}
+var kMagic = 1179937895;
+var kVersion2 = 2;
+var kJsonType = 1313821514;
+var kBinaryType = 5130562;
+var kHeaderBytes = 12;
+var kChunkHeaderBytes = 8;
+var kBlank = 32;
+var paddingOf = (size) => -size & 3;
+function headOf(document2, size) {
+  const json = new TextEncoder().encode(JSON.stringify(document2));
+  const start = kHeaderBytes + kChunkHeaderBytes, end = start + json.byteLength + paddingOf(json.byteLength);
+  const head = new Uint8Array(end + (size > 0 ? kChunkHeaderBytes : 0)), view = new DataView(head.buffer);
+  const write = (at, words) => words.forEach((word, index) => view.setUint32(at + 4 * index, word, true));
+  write(0, [kMagic, kVersion2, head.byteLength + size, end - start, kJsonType]);
+  head.fill(kBlank, start, end).set(json, start);
+  if (size > 0) write(end, [size, kBinaryType]);
+  return head;
+}
+var LinkedGltf = class {
+  /** In the order in which the model names them. */
+  files;
+  m_Document;
+  m_FileOf = /* @__PURE__ */ new Map();
+  /** `document` is what the page got from `url`. */
+  constructor(document2, url) {
+    this.m_Document = document2;
+    const { buffers = [], bufferViews = [], images = [] } = document2;
+    const unread = unreadBuffers(bufferViews), files = /* @__PURE__ */ new Map();
+    const link = (owner) => {
+      const name = owner.uri;
+      if (typeof name !== "string" || name === "" || name.startsWith("data:")) return null;
+      const address = addressOf(name, url), key = typeof address === "string" ? name : address.href;
+      const file = files.get(key) ?? new NamedFile(name, address);
+      files.set(key, file);
+      this.m_FileOf.set(owner, file);
+      return file;
+    };
+    buffers.forEach((buffer, index) => {
+      if (!unread.has(index)) link(buffer)?.holdBuffer(buffer.byteLength);
+    });
+    for (const { buffer, byteOffset = 0, byteLength } of bufferViews.flatMap(placesOf)) {
+      this.m_FileOf.get(buffers[buffer])?.holdBuffer(byteOffset + byteLength);
+    }
+    for (const image of images) if (image.bufferView === void 0) link(image);
+    this.files = [...files.values()];
+  }
+  /**
+   * The .glb with the same content, once each file has its answer, in pieces: the module makes one block of them, so the
+   * page holds each file once. The files are the binary chunk, which is a new buffer 0. The images keep their order, and one
+   * that did not come stays in the list without bytes.
+   */
+  toGlb() {
+    const document2 = this.m_Document, { buffers = [], bufferViews = [], images = [] } = document2;
+    const pieces = [], starts = /* @__PURE__ */ new Map();
+    let size = 0;
+    for (const file of this.files) {
+      if (!file.bytes) continue;
+      const padding = new Uint8Array(paddingOf(file.bytes.byteLength));
+      pieces.push(file.bytes, padding);
+      starts.set(file, size);
+      size += file.bytes.byteLength + padding.byteLength;
+    }
+    const move = (place2) => {
+      const file = this.m_FileOf.get(buffers[place2.buffer]);
+      if (file) Object.assign(place2, { buffer: 0, byteOffset: (place2.byteOffset ?? 0) + starts.get(file) });
+      else if (size > 0) ++place2.buffer;
+    };
+    for (const place2 of bufferViews.flatMap(placesOf)) move(place2);
+    for (const buffer of buffers) if (this.m_FileOf.has(buffer)) delete buffer.uri;
+    for (const image of images) {
+      const file = this.m_FileOf.get(image);
+      if (!file) continue;
+      delete image.uri;
+      if (!file.bytes) continue;
+      image.bufferView = bufferViews.push({ buffer: 0, byteOffset: starts.get(file), byteLength: file.bytes.byteLength }) - 1;
+      image.mimeType ??= pictureType(file.bytes);
+    }
+    if (size > 0) Object.assign(document2, { buffers: [{ byteLength: size }, ...buffers], bufferViews });
+    return [headOf(document2, size), ...pieces];
+  }
+};
+var isWellFormed = (list) => list === void 0 || Array.isArray(list) && list.every((item) => typeof item === "object" && item !== null);
+function readLinkedGltf(file, url) {
+  let document2;
+  try {
+    document2 = JSON.parse(new TextDecoder().decode(file));
+  } catch {
+    return null;
+  }
+  if (!document2 || ![document2.buffers, document2.bufferViews, document2.images].every(isWellFormed)) return null;
+  const model = new LinkedGltf(document2, url);
+  return model.files.length > 0 ? model : null;
+}
+
 // src/file-fetches.ts
+var kNoAnswer = "the request failed (a file on another origin loads only when its host sends CORS headers)";
+var kBrokeOff = "the file did not arrive whole. Load it again";
+var kNoMemory = "the page has no memory left for it. Load fewer or smaller files";
+var kPageOfThisSite = "the server answered with an HTML page and not with the file. Check the path, and that the file is in the folder that the server serves (public/ with Vite)";
+var kPageOfAnotherSite = "the address is one of a web page. Use the address of the file itself";
+var kIsGltf = /\.gltf(?:[?#]|$)/i;
 var RunningFetch = class {
   done = false;
-  status = 0;
-  bytes = null;
+  reason = kNoAnswer;
+  pieces = null;
+  m_Page;
+  m_Report;
   m_End = new AbortController();
+  constructor(page, onProgress) {
+    this.m_Page = page;
+    this.m_Report = onProgress && new DownloadReport(onProgress, this.m_End.signal);
+  }
   cancel() {
     this.m_End.abort();
   }
-  /** Fetches the file; `onBytes` hears of each piece. It never rejects: `status` and `bytes` say how it ended. */
-  async run(url, onProgress, onBytes) {
-    const { signal } = this.m_End;
+  /** Fetches the file at `url`. It never rejects: `pieces` and `reason` say how it ended. */
+  async run(url) {
+    const isGltf = kIsGltf.test(url), count2 = this.m_Report?.add();
+    const unknown = isGltf ? this.m_Report?.add() : void 0;
     try {
-      const response = await fetch(url, { signal });
-      this.status = response.status;
-      if (!response.ok) return;
-      const count2 = new FileCount(response), report = onProgress && new DownloadReport([count2], onProgress, signal);
-      const bytes = new FileBytes(Number(response.headers.get("Content-Length")));
-      const broken = await readChunks(response, (piece) => {
-        bytes.add(piece);
-        onBytes(piece.byteLength);
-        count2.add(piece.byteLength);
-        report?.update();
-      });
-      if (broken) return;
-      count2.end();
-      report?.update();
-      this.bytes = bytes.whole;
+      const file = await this.fetchFile(url, count2);
+      if (typeof file === "string") {
+        this.reason = file;
+        return;
+      }
+      const model = isGltf ? readLinkedGltf(file, url) : null, counts = model?.files.map(() => this.m_Report?.add());
+      count2?.end();
+      unknown?.end();
+      this.m_Report?.update();
+      if (!model) {
+        this.pieces = [file];
+        return;
+      }
+      await Promise.all(model.files.map((named2, index) => this.fetchNamed(named2, counts[index])));
+      if (!this.m_End.signal.aborted) this.pieces = this.join(model, url);
     } catch {
+      this.reason = kNoMemory;
     } finally {
       this.done = true;
     }
+  }
+  /** The file at `url`, or why none came. */
+  async fetchFile(url, count2) {
+    let reason = kNoAnswer;
+    try {
+      const response = await fetch(url, { signal: this.m_End.signal });
+      if (!response.ok) {
+        dropAnswer(response);
+        return `HTTP ${response.status}`;
+      }
+      reason = kBrokeOff;
+      count2?.start(response);
+      this.m_Report?.update();
+      const bytes = new FileBytes(Number(response.headers.get("Content-Length")));
+      const broken = await readChunks(response, (piece) => {
+        bytes.add(piece);
+        this.m_Page.onBytes(piece.byteLength);
+        count2?.add(piece.byteLength);
+        this.m_Report?.update();
+      });
+      if (broken) return reason;
+      if (/^https?:/i.test(url) && isHtmlPage(response.headers.get("Content-Type"), bytes.whole)) {
+        return new URL(url).origin === this.m_Page.origin ? kPageOfThisSite : kPageOfAnotherSite;
+      }
+      return bytes.whole;
+    } catch {
+      return reason;
+    }
+  }
+  /** Fetches a file of a model. Without a buffer there is no model, so the fetches of its other files end too. */
+  async fetchNamed(file, count2) {
+    if (file.address) file.take(await this.fetchFile(file.address, count2));
+    if (this.m_End.signal.aborted) return;
+    const { refusal } = file;
+    if (refusal) {
+      this.reason = refusal;
+      this.m_End.abort();
+      return;
+    }
+    count2?.end();
+    this.m_Report?.update();
+  }
+  /** The .glb of `model`, whose files have all ended. */
+  join(model, url) {
+    const missing = model.files.filter(({ bytes }) => !bytes);
+    if (missing.length > 0) {
+      this.m_Page.warn(`the model '${url}' shows without ${missing.length === 1 ? "a picture" : `${missing.length} pictures`} that it names:
+${missing.map(({ absence }) => `${absence}.`).join("\n")}`);
+    }
+    return model.toGlb();
   }
 };
 var FileFetches = class {
   m_Running = /* @__PURE__ */ new Set();
   m_OnProgress;
   m_ArrivedBytes = 0;
+  m_Page;
+  /** `origin` is where the page is from; `warn` hears which pictures a model shows without. */
+  constructor(origin, warn) {
+    this.m_Page = { origin, warn, onBytes: (count2) => {
+      this.m_ArrivedBytes += count2;
+    } };
+  }
   /** The bytes of all files so far. */
   get arrivedBytes() {
     return this.m_ArrivedBytes;
@@ -6771,11 +7079,9 @@ var FileFetches = class {
   }
   /** What Module.fetchFile does. */
   start(url) {
-    const running = new RunningFetch();
+    const running = new RunningFetch(this.m_Page, this.m_OnProgress);
     this.m_Running.add(running);
-    void running.run(url, this.m_OnProgress, (count2) => {
-      this.m_ArrivedBytes += count2;
-    }).then(() => this.m_Running.delete(running));
+    void running.run(url).then(() => this.m_Running.delete(running));
     return running;
   }
   /** Ends each fetch that runs, also for a module that stopped inside a call. */
@@ -6807,12 +7113,13 @@ var FileLoads = class {
   m_Entities;
   /** In the order of the calls. */
   m_Open = /* @__PURE__ */ new Set();
-  m_Files = new FileFetches();
+  m_Files;
   /** The engine's last load of each address that brought a model. */
   m_Handles = /* @__PURE__ */ new Map();
   constructor(host, entities) {
     this.m_Host = host;
     this.m_Entities = entities;
+    this.m_Files = new FileFetches(host.pageOrigin(), (message) => host.logWarning(message));
     host.bridge.abi.fetchFilesWith((url) => this.m_Files.start(url));
   }
   /** The calls that wait for their file. */
@@ -7050,7 +7357,6 @@ var NeededContent = class {
 };
 
 // src/scene-look.ts
-var kSceneLooks = { Afternoon: 0 };
 function sceneLookValue(name, what) {
   return readWord(name, kSceneLooks, what);
 }
@@ -7193,8 +7499,6 @@ closeNames(SunViewImpl, {
 
 // src/terrain.ts
 var kCreateTerrain = "scene.createTerrain";
-var kReliefs = { Flat: 0, Rolling: 1, Smooth: 2, Rugged: 3, Mountain: 4 };
-var kSurfaces = { Temperate: 0, Snow: 1 };
 var kHighestSeed = 2 ** 32 - 1;
 var kTerrainOptions = { size: true, height: true, seed: true, relief: true, surface: true, signal: true, onProgress: true };
 var kTerrainInstead = {
@@ -7690,7 +7994,6 @@ var SceneImpl = class {
     }
     return entity;
   }
-  /** The name of the file that scene.load made the entity from; empty for every other one. It makes no handle. */
   fileOf(id) {
     return this.m_Entities.get(id)?.file ?? "";
   }
@@ -7760,14 +8063,14 @@ var Screenshots = class {
     });
   }
   /** Reads the frame that `canvas` got in this task, for each open call that waited long enough. `openFiles` are still on their way. */
-  read(canvas, isWhole, openFiles) {
-    const ready = this.m_Open.filter(({ frames, files }) => frames.count(isWhole && [...files.keys()].every((file) => !openFiles.has(file))));
+  read(canvas, picture, openFiles) {
+    const ready = this.m_Open.filter(({ frames, files }) => frames.count([...files.keys()].some((file) => openFiles.has(file)) ? "open" : picture));
     this.m_Open = this.m_Open.filter((shot) => !ready.includes(shot));
     for (const { type, quality, resolve, reject } of ready) {
       const refuse = () => reject(new OpenEngineError("Engine", `${kScreenshot}: the browser could not write a picture of ${canvas.width} x ${canvas.height} pixels as ${type}.`));
       try {
-        canvas.toBlob((picture) => {
-          if (picture) resolve(picture);
+        canvas.toBlob((picture2) => {
+          if (picture2) resolve(picture2);
           else refuse();
         }, type, quality);
       } catch {
@@ -7787,6 +8090,7 @@ var kHiddenTickMs = 33;
 var kPictureReminderMs = 3e3;
 var kMobileDrawingBufferPixels = 1e6;
 var kLongestStep = 0.25;
+var kMostFrameErrors = 10;
 var kKeepsNoSaves = "Saves: none are kept, because the page gave saves: false.";
 var kResize = "the resize of the canvas";
 function subscribe(callbacks, callback) {
@@ -7818,6 +8122,9 @@ var EngineImpl = class {
   m_Screenshots = new Screenshots();
   m_ReadyWaits = new ReadyWaits((message) => this.logWarning(message));
   m_Errors = new ErrorLog();
+  /** The errors of the callbacks of each frame that the console has. */
+  m_FrameErrorTexts = /* @__PURE__ */ new Set();
+  m_SaidThatErrorsRepeat = false;
   m_FramesDrawn = 0;
   /** The seconds since the last frame while the engine's tick runs; null outside it. */
   m_TickRealDt = null;
@@ -7867,6 +8174,9 @@ var EngineImpl = class {
   }
   logError(message) {
     this.m_Log.error(message);
+  }
+  pageOrigin() {
+    return this.m_Host.pageOrigin();
   }
   resolveUrl(url, what, expected) {
     const address = addressText(url);
@@ -7963,9 +8273,10 @@ var EngineImpl = class {
     if (!this.m_Screenshots.isWaiting && !this.m_ReadyWaits.isWaiting) return;
     const { bridge, scene } = this, whole = bridge.abi.ge_frame_is_whole(), openFiles = scene.openFiles();
     const heldBy = whole < 0 ? bridge.readString(bridge.abi.ge_last_error()) : null;
-    if (this.m_ReadyWaits.isWaiting) this.m_ReadyWaits.read({ timeMs, isWhole: whole === 1, gameHasShown: this.gameHasShownPicture(), heldBy, openFiles, arrivedBytes: scene.arrivedBytes });
+    const picture = whole === 1 ? "whole" : whole === kLightOnItsWay ? "unlit" : "open";
+    if (this.m_ReadyWaits.isWaiting) this.m_ReadyWaits.read({ timeMs, picture, gameHasShown: this.gameHasShownPicture(), heldBy, openFiles, arrivedBytes: scene.arrivedBytes });
     if (!this.m_Screenshots.isWaiting) return;
-    if (heldBy === null) return this.m_Screenshots.read(this.m_Canvas, whole === 1 && scene.neededContent.awaited.size === 0, openFiles);
+    if (heldBy === null) return this.m_Screenshots.read(this.m_Canvas, scene.neededContent.awaited.size === 0 ? picture : "open", openFiles);
     this.m_Screenshots.end(new OpenEngineError("Engine", `${kScreenshot} failed: ${heldBy} None of it went on for 10 seconds. On a slow GPU it can still end, and then a new call of engine.screenshot() gives the picture.`));
   }
   /** No open screenshot waits for a frame that nothing asks for. */
@@ -8034,7 +8345,7 @@ var EngineImpl = class {
       realDt = 0;
     }
     this.m_TickRealDt = realDt;
-    const drew = this.step("engine.run", () => this.bridge.abi.ge_tick());
+    const drew = this.runFrame("engine.run", () => this.bridge.abi.ge_tick());
     this.m_TickRealDt = null;
     if (!drew) return;
     ++this.m_FramesDrawn;
@@ -8065,11 +8376,26 @@ var EngineImpl = class {
       try {
         callback?.(dt, realDt);
       } catch (error) {
-        this.reportError(error);
+        this.reportFrameError(error);
       }
       if (!this.ticking) return false;
     }
     return true;
+  }
+  /** The console gets each text once, and engine.describe counts them: one mistake of the page comes 60 times in a second. */
+  reportFrameError(error) {
+    const text = textOf(error);
+    if (!this.m_FrameErrorTexts.has(text) && this.m_FrameErrorTexts.size < kMostFrameErrors) {
+      this.m_FrameErrorTexts.add(text);
+      this.reportError(error);
+      if (this.m_FrameErrorTexts.size === kMostFrameErrors)
+        this.logError(`These were ${kMostFrameErrors} different errors of the callbacks of a frame. The console gets no other one; engine.describe() has the newest.`);
+      return;
+    }
+    this.m_Errors.count(text);
+    if (this.m_SaidThatErrorsRepeat || !this.m_FrameErrorTexts.has(text)) return;
+    this.m_SaidThatErrorsRepeat = true;
+    this.logError("A callback of engine.onFrame or engine.onBeforeRender throws again and again. The console has each error once; engine.describe() counts them.");
   }
   get ticking() {
     return this.m_Running && this.m_CanvasShown;
@@ -8101,10 +8427,16 @@ var EngineImpl = class {
   /** What the page waits for goes on while it runs no frames: a frame of the engine in no time, without the page's callbacks. */
   idlePoll(timeMs) {
     this.m_PendingPoll = null;
-    if (this.ticking || !this.step("a load", () => this.bridge.abi.ge_update_world(this.m_ReadyWaits.isWaiting ? 1 : 0))) return;
+    if (this.ticking || !this.runFrame("a load", () => this.bridge.abi.ge_update_world(this.m_ReadyWaits.isWaiting ? 1 : 0))) return;
     this.readPicture(timeMs);
     this.scene.pollLoads();
     if (this.m_ReadyWaits.isWaiting) this.requestLoadPoll();
+  }
+  /** Runs a frame of the engine, which takes up all that the page changed. */
+  runFrame(call, run) {
+    if (!this.step(call, run)) return false;
+    this.bridge.contract.changedSinceFrame = false;
+    return true;
   }
   /** Runs an engine call that no call of the page made; its failure ends the engine's frames. */
   step(call, run) {
@@ -8203,7 +8535,7 @@ var EngineImpl = class {
 // src/saved-files.ts
 var kLongestWaitMs = 1e4;
 var kLastTurnMs = 500;
-var kNoAnswer = "it gave no answer for 10 seconds";
+var kNoAnswer2 = "it gave no answer for 10 seconds";
 var kMostOpenWrites = 4;
 var kManyBytes = 50 * 1024 * 1024;
 var PageWrites = class {
@@ -8215,7 +8547,7 @@ var g_Writes = /* @__PURE__ */ new Map();
 function answered(host, work) {
   return new Promise((resolve, reject) => {
     let timer = host.setTimeout(() => {
-      timer = host.setTimeout(() => reject(new Error(kNoAnswer)), kLastTurnMs);
+      timer = host.setTimeout(() => reject(new Error(kNoAnswer2)), kLastTurnMs);
     }, kLongestWaitMs);
     work.then(resolve, reject).finally(() => host.clearTimeout(timer));
   });
@@ -8224,7 +8556,7 @@ function nameOf2(error) {
   return error instanceof Error ? error.name : "";
 }
 function wordsOf(error) {
-  const text = error instanceof Error && error.message === kNoAnswer ? kNoAnswer : String(error ?? "it gave no reason");
+  const text = error instanceof Error && error.message === kNoAnswer2 ? kNoAnswer2 : String(error ?? "it gave no reason");
   return text.replace(/\.$/, "");
 }
 var SavedFiles = class {
@@ -8506,10 +8838,8 @@ function checkDrawingBufferCap(maxDrawingBufferPixels) {
 }
 function checkCanvas(canvas) {
   if (typeof canvas?.getContext === "function") return;
-  throw new OpenEngineError(
-    "InvalidArgument",
-    `Engine.create: canvas takes a <canvas> element; got ${canvas === null ? "null, which document.querySelector gives when the page has no such element" : String(canvas)}.`
-  );
+  const expected = canvas === null ? "a <canvas> element, and document.querySelector gives null when the page has no such element" : typeof canvas === "string" ? "a <canvas> element, such as document.querySelector('canvas'), and no text" : "a <canvas> element";
+  throw invalidValue("Engine.create: canvas", expected, canvas);
 }
 function checkProject({ project: project2, look, coreUrl, ownsPage }) {
   if (ownsPage !== void 0 && typeof ownsPage !== "boolean") throw invalidValue("Engine.create: ownsPage", "true or false", ownsPage);
@@ -8693,7 +9023,13 @@ var Engine = {
     const { project: project2, coreUrl } = options;
     const loader = async (request) => {
       if (project2 === void 0) return loadCore(engineFiles(request.build, coreUrl, host.resolveUrl), request);
-      const { gameId, files } = await projectFiles(request.build, project2, host.resolveUrl, kPackageVersion, request.signal);
+      const { gameId, files } = await projectFiles(
+        request.build,
+        project2,
+        host.resolveUrl,
+        { version: kPackageVersion, engine: kEngineVersion, calls: kCallsKey },
+        request.signal
+      );
       request.onGame(gameId);
       return loadCore(files, request);
     };

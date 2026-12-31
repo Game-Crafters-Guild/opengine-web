@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lamps and shadows</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #0e1218; color: #f4f1ea; font: 15px/1.4 system-ui, sans-serif }
+  canvas { display: block; width: 100vw; height: 100dvh }
+  #cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #26303d, #0e1218 70%); transition: opacity 0.8s }
+  #cover p { margin: 0; max-width: 34em } #cover progress { width: 220px; height: 4px; accent-color: #ffb861 }
+  #cover.gone { opacity: 0; pointer-events: none } #cover.error progress { display: none }
+  form { position: fixed; left: 16px; bottom: 16px; box-sizing: border-box; width: 330px; max-height: calc(100dvh - 32px); overflow: auto; padding: 14px 18px;
+    border: 1px solid #ffffff1f; border-radius: 16px; background: #0e1218a6; backdrop-filter: blur(14px); accent-color: #ffb861 }
+  summary { min-height: 36px; line-height: 36px; cursor: pointer } h1 { display: inline; font-size: 18px; font-weight: 600 }
+  form [name=copy] { position: absolute; top: 14px; right: 18px }
+  form p { margin: 2px 0 6px; color: #cfcac0 } fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } fieldset:disabled, button[disabled] { opacity: 0.5 }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px } output { margin-left: auto; font-variant-numeric: tabular-nums }
+  input[type=range] { width: 150px } input[type=checkbox] { width: 20px; height: 20px }
+  select, button { min-height: 36px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 9px; background: #ffffff14; color: inherit; font: inherit }
+  option { color: black } textarea { box-sizing: border-box; width: 100%; height: 90px }
+  @media (max-width: 600px) { form { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 33dvh; padding: 8px 14px } form [name=copy] { top: 8px; right: 14px } }
+</style>
+<canvas></canvas>
+<div id="cover"><p>Loading the engine</p><progress></progress></div>
+<form><details open>
+  <summary><h1>Lamps</h1></summary>
+  <button type="button" name="copy" disabled>Copy this page</button>
+  <p>A lamp swings in a ring of columns at night. The numbers are those on the box of a lamp.</p>
+  <textarea name="source" readonly hidden></textarea>
+  <fieldset disabled>
+    <label>Lamp <select name="lumens"><option value="12">Candle, 12 lumens<option value="800" selected>Bulb, 800 lumens<option value="20000">Floodlight, 20,000 lumens</select></label>
+    <label>Color <input type="range" name="kelvin" min="1500" max="10000" step="100" value="2700"> <output name="warmth"></output></label>
+    <label>Beam <output name="beam"></output> <input type="range" name="angle" min="20" max="180" value="180"></label>
+    <label>Shadows <input type="checkbox" name="shadows" checked></label>
+    <label>The camera adapts like an eye <input type="checkbox" name="adapts"></label>
+  </fieldset>
+</details></form>
+<script>
+  // The frame of the demo: the cover, what goes wrong, and the button. A page of your own does not need it.
+  const form = document.querySelector('form'), cover = document.querySelector('#cover');
+  const say = (text, state = '') => {
+    cover.firstElementChild.textContent = text;
+    cover.className = state;   // 'gone' shows the picture
+    form.querySelector('fieldset').disabled = state !== 'gone';
+  };
+  const onProgress = ({ loaded, total }) => {
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
+    say('Starting the engine');
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
+  };
+  const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
+  const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
+  addEventListener('unhandledrejection', ({ reason }) => onFailure(reason));
+  addEventListener('error', ({ error, target }) => {   // the page's script ended, or the package did not load
+    if (error || target !== window) onFailure(error ?? new Error('The package did not load. Is there a network?'));
+  }, true);
+  let page;
+  fetch(location.href).then((answer) => answer.text()).then((text) => { page = text; form.copy.disabled = false; },
+    () => { form.copy.title = 'This page is a file on your disk already'; });
+  form.copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(page);
+      form.copy.textContent = 'Copied';
+    } catch {   // the browser refuses the clipboard: a copy by hand
+      form.source.value = page;
+      form.source.hidden = false;
+      form.source.select();
+    }
+  };
+</script>
+<script type="module">
+  import { Camera, Engine, HeightFogEffect, Light, OrbitControls, VolumetricClouds } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs';
+
+  const engine = await Engine.create({ canvas: document.querySelector('canvas'), onProgress, onError });
+  const { scene } = engine;
+  globalThis.engine = engine;   // for the console: engine.describe() says what the page shows
+
+  // No sun, no sky, no clouds and no haze: the lamp gives the light, and a weak moon keeps the night readable.
+  scene.sun.enabled = scene.sky.enabled = false;
+  scene.background = '#141f38';
+  scene.effects.set(VolumetricClouds, { enabled: false });
+  scene.effects.set(HeightFogEffect, { enabled: false });
+  scene.create({ name: 'Moon', rotation: [35, 50, 0] }).set(Light, { type: 'Directional', intensity: 0.5, intensityUnit: 'Lux', color: '#c4d2ff', castsShadows: true });
+
+  // A ring of columns, each with a foot and a head, around a floor with a low step.
+  const stone = scene.createMaterial({ baseColor: '#cbbfae', roughness: 0.75 }), ground = scene.createMaterial({ baseColor: '#8d8375', roughness: 0.6 });
+  const put = (mesh, material, position, scale, turn = 0) => scene.create({ mesh, material, position, scale, rotation: [0, turn, 0] });
+  put('Plane', ground, [0, 0, 0], 5000);   // 5 km wide, so its edge is the horizon
+  put('Cube', stone, [0, 0.1, 0], [3, 0.2, 3], 45);
+  for (let turn = 0; turn < 360; turn += 36) {
+    const x = 4.5 * Math.sin(turn * Math.PI / 180), z = 4.5 * Math.cos(turn * Math.PI / 180);
+    put('Capsule', stone, [x, 1.75, z], [0.6, 1.75, 0.6]);
+    for (const y of [0.15, 3.35]) put('Cube', stone, [x, y, z], [0.95, 0.3, 0.95], turn);
+  }
+
+  // The lamp hangs below its shade. It shines along its +Z axis, so it looks down.
+  const lamp = scene.create({ name: 'Lamp', rotation: [90, 0, 0] });
+  const shade = put('Cube', stone, [0, 0, 0], [0.45, 0.04, 0.45]);
+  const apply = () => {
+    const angle = form.angle.valueAsNumber, isBeam = angle < 180;
+    lamp.set(Light, { type: isBeam ? 'Spot' : 'Point', intensity: Number(form.lumens.value), intensityUnit: 'Lumen', range: 40, castsShadows: form.shadows.checked,
+      useColorTemperature: true, colorTemperature: form.kelvin.valueAsNumber, ...isBeam && { innerConeAngle: 0.35 * angle, outerConeAngle: 0.5 * angle } });
+    scene.camera.set(Camera, { exposureControl: form.adapts.checked ? 'Auto' : 'Manual', manualExposureEV: 0.5 });
+    form.warmth.value = `${form.kelvin.value} K`;
+    form.beam.value = isBeam ? `${angle}°` : 'all sides';
+  };
+  form.oninput = apply;
+  apply();
+
+  let time = 0;
+  engine.onFrame((dt) => {
+    time += dt;
+    lamp.position = [1.6 * Math.sin(0.9 * time), 2.6 - 0.25 * Math.cos(1.8 * time), 1.2 * Math.sin(0.5 * time)];
+    shade.position = [lamp.position.x, lamp.position.y + 0.12, lamp.position.z];
+  });
+
+  const controls = new OrbitControls(scene.camera);
+  Object.assign(controls, { heading: 198, elevation: 18, distance: 11, minElevation: 2, maxDistance: 40 });
+  controls.target.set(0, 1.3, 0);
+  scene.camera.set(Camera, { fovY: 45 });
+  // An upright screen gets a wider lens and a look further down, with the scene above the panel.
+  const { fovY } = scene.camera.get(Camera), isUpright = innerHeight > innerWidth;
+  if (isUpright) { scene.camera.set(Camera, { fovY: 4 / 3 * fovY }); controls.elevation += fovY / 5; controls.target.y -= controls.distance * fovY / 315; }
+
+  engine.run();
+  await engine.whenReady();
+  say('', 'gone');
+</script>
+</html>

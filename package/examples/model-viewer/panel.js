@@ -47,7 +47,7 @@ const kSamples = [
     ['Metal and roughness spheres', sample('MetalRoughSpheresNoTextures.glb')],
     ['Cesium milk truck', sample('CesiumMilkTruck.glb'), 0, kTruckCredit],
 ];
-// The engine fetches one file per model, so a .gltf must embed its buffers and images; FBX has
+// A file that the visitor opened has no folder, so a .gltf must embed its buffers and images; FBX has
 // no importer on the web.
 const kLocalRule = 'Open a .glb, or a .gltf with its buffers and images embedded. FBX is not supported on the web.';
 

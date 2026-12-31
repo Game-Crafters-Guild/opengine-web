@@ -7,7 +7,7 @@
 <canvas></canvas>
 <script type="module">
   try {
-    const { Engine, OrbitControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.1-alpha.1/openengine.mjs');
+    const { Engine, OrbitControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs');
     const canvas = document.querySelector('canvas');
     const engine = await Engine.create({ canvas });
     // The address of your own model goes here: a .glb file on a host that lets other sites read it (CORS).
@@ -15,6 +15,7 @@
     new OrbitControls(engine.scene.camera).frame(model);   // drag to orbit, wheel to zoom
     engine.run();
   } catch (error) {
+    console.error(error);   // with the number of the line
     document.body.textContent = error.message;   // a start that fails says why on the page
   }
 </script>

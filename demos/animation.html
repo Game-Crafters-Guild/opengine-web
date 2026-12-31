@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play the clips of a model</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #0e1218; color: #f4f1ea; font: 15px/1.4 system-ui, sans-serif }
+  canvas { display: block; width: 100vw; height: 100dvh }
+  #cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #26303d, #0e1218 70%); transition: opacity 0.8s }
+  #cover p { margin: 0; max-width: 34em } #cover progress { width: 220px; height: 4px; accent-color: #ffb861 }
+  #cover.gone { opacity: 0; pointer-events: none } #cover.error progress { display: none }
+  form { position: fixed; left: 16px; bottom: 16px; box-sizing: border-box; width: 330px; max-height: calc(100dvh - 32px); overflow: auto; padding: 14px 18px;
+    border: 1px solid #ffffff1f; border-radius: 16px; background: #0e1218a6; backdrop-filter: blur(14px); accent-color: #ffb861 }
+  summary { min-height: 36px; line-height: 36px; cursor: pointer } h1 { display: inline; font-size: 18px; font-weight: 600 }
+  form [name=copy] { position: absolute; top: 14px; right: 18px }
+  form p { margin: 2px 0 6px; color: #cfcac0 } fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } fieldset:disabled, button[disabled] { opacity: 0.5 }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px } output { margin-left: auto; font-variant-numeric: tabular-nums }
+  input[type=range] { width: 150px } input[type=checkbox] { width: 20px; height: 20px }
+  select, button { min-height: 36px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 9px; background: #ffffff14; color: inherit; font: inherit }
+  option { color: black } textarea { box-sizing: border-box; width: 100%; height: 90px }
+  @media (max-width: 600px) { form { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 33dvh; padding: 8px 14px } form [name=copy] { top: 8px; right: 14px } }
+</style>
+<canvas></canvas>
+<div id="cover"><p>Loading the engine</p><progress></progress></div>
+<form><details open>
+  <summary><h1>Animation</h1></summary>
+  <button type="button" name="copy" disabled>Copy this page</button>
+  <p>The fox has three clips. Each new one fades in, and the hat goes with a bone of its head.</p>
+  <textarea name="source" readonly hidden></textarea>
+  <fieldset disabled>
+    <label>Clip <select name="clip"><option value="Survey">Look around<option value="Walk">Walk<option value="Run" selected>Run</select></label>
+    <label>Fade <output name="fading"></output> <input type="range" name="fade" min="0" max="2" step="0.1" value="0.4"></label>
+    <label>Speed <output name="pace"></output> <input type="range" name="speed" min="0" max="2" step="0.1" value="1"></label>
+    <label>Hold still <input type="checkbox" name="hold"></label>
+    <label>Hat <input type="checkbox" name="hat" checked></label>
+  </fieldset>
+  <p style="font-size: 12px"><a style="color: inherit" href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox">Fox</a>: model © 2014 PixelMannen (CC0); rigging and animation © 2014 tomkranis, glTF conversion © 2017 @AsoboStudio and @scurest (<a style="color: inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Rocks from <a style="color: inherit" href="https://github.com/Game-Crafters-Guild/OpenEngine-Templates">the garden template</a>, MIT license</p>
+</details></form>
+<script>
+  // The frame of the demo: the cover, what goes wrong, and the button. A page of your own does not need it.
+  const form = document.querySelector('form'), cover = document.querySelector('#cover');
+  const say = (text, state = '') => {
+    cover.firstElementChild.textContent = text;
+    cover.className = state;   // 'gone' shows the picture
+    form.querySelector('fieldset').disabled = state !== 'gone';
+  };
+  const onProgress = ({ loaded, total }) => {
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
+    say('Starting the engine');
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
+  };
+  const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
+  const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
+  addEventListener('unhandledrejection', ({ reason }) => onFailure(reason));
+  addEventListener('error', ({ error, target }) => {   // the page's script ended, or the package did not load
+    if (error || target !== window) onFailure(error ?? new Error('The package did not load. Is there a network?'));
+  }, true);
+  let page;
+  fetch(location.href).then((answer) => answer.text()).then((text) => { page = text; form.copy.disabled = false; },
+    () => { form.copy.title = 'This page is a file on your disk already'; });
+  form.copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(page);
+      form.copy.textContent = 'Copied';
+    } catch {   // the browser refuses the clipboard: a copy by hand
+      form.source.value = page;
+      form.source.hidden = false;
+      form.source.select();
+    }
+  };
+</script>
+<script type="module">
+  import { BoneSocket, Camera, Engine, OrbitControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs';
+
+  const engine = await Engine.create({ canvas: document.querySelector('canvas'), onProgress, onError });
+  const { scene } = engine;
+  globalThis.engine = engine;   // for the console: engine.describe() says what the page shows
+
+  // Sand in the late afternoon. The fox runs in a circle around one rock, and the others lie outside it.
+  scene.sky.timeOfDay = 16.9;
+  scene.create({ name: 'Sand', mesh: 'Plane', material: scene.createMaterial({ baseColor: '#c9a77c', roughness: 0.95 }), scale: 4000 });
+  const rocks = 'https://raw.githubusercontent.com/Game-Crafters-Guild/OpenEngine-Templates/0cd15e5f37fa76e940646e086aec1a540bdbb1d7/templates/garden/Assets/Models';
+  const [rockA, rockB] = await Promise.all(['RockA.glb', 'RockB.glb'].map((file) => scene.load(`${rocks}/${file}`)));
+  for (let i = 0; i < 40; ++i) {
+    const distance = i ? 8 + 1.2 * i : 0, angle = 2.4 * i;
+    (i % 2 ? rockA : rockB).clone({ position: [distance * Math.sin(angle), 0, distance * Math.cos(angle)], rotation: [0, 77 * i, 0], scale: 1.4 + 0.04 * i });
+  }
+  rockA.enabled = rockB.enabled = false;   // only their copies show
+
+  const fox = await scene.load('https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/2bac6f8c57bf471df0d2a1e8a8ec023c7801dddf/Models/Fox/glTF-Binary/Fox.glb', { scale: 0.01 });   // its file counts in centimeters
+
+  // An empty entity goes with a bone of the fox, and the parts of the hat hang below it.
+  const socket = scene.create({ name: 'Hat', parent: fox }), felt = scene.createMaterial({ baseColor: '#b3202a', roughness: 0.9 });
+  socket.set(BoneSocket, { boneName: 'b_Head_05' });
+  const hat = scene.create({ parent: socket, position: [0, 14, 0] });
+  scene.create({ parent: hat, mesh: 'Sphere', material: felt, scale: [26, 3, 26] });
+  scene.create({ parent: hat, mesh: 'Sphere', material: felt, position: [0, 5, 0], scale: [14, 16, 14] });
+
+  const controls = new OrbitControls(scene.camera);
+  Object.assign(controls, { heading: 205, elevation: 9, distance: 4.4, minElevation: 2, maxDistance: 40 });
+  controls.target.set(0, 0.6, 0);
+
+  const pace = { Survey: 0, Walk: 1.2, Run: 3.4 };   // meters in each second
+  let angle = 2.2;
+  engine.onFrame((dt) => {
+    const speed = form.speed.valueAsNumber, clip = form.clip.value;
+    if (form.hold.checked) fox.animation.pause();
+    else {
+      fox.animation.play(clip, { fade: form.fade.valueAsNumber, speed });   // the clip that plays already goes on
+      angle += pace[clip] * speed * dt / 5;   // around the rock, 5 m from it
+    }
+    fox.position = [5 * Math.sin(angle), 0, 5 * Math.cos(angle)];
+    fox.rotation = [0, angle * 180 / Math.PI + 90, 0];
+    controls.target.x = fox.position.x;   // the camera goes along
+    controls.target.z = fox.position.z;
+    socket.enabled = form.hat.checked;
+    form.fading.value = `${form.fade.value} s`;
+    form.pace.value = `${form.speed.value} ×`;
+  });
+
+  scene.camera.set(Camera, { fovY: 40 });
+  // An upright screen gets a wider lens and a look further down, with the scene above the panel.
+  const { fovY } = scene.camera.get(Camera), isUpright = innerHeight > innerWidth;
+  if (isUpright) { scene.camera.set(Camera, { fovY: 4 / 3 * fovY }); controls.elevation += fovY / 5; controls.target.y -= controls.distance * fovY / 315; }
+
+  engine.run();
+  await engine.whenReady();
+  say('', 'gone');
+</script>
+</html>

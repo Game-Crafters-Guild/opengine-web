@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A walk over the land</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #0e1218; color: #f4f1ea; font: 15px/1.4 system-ui, sans-serif }
+  canvas { display: block; width: 100vw; height: 100dvh }
+  #cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #26303d, #0e1218 70%); transition: opacity 0.8s }
+  #cover p { margin: 0; max-width: 34em } #cover progress { width: 220px; height: 4px; accent-color: #ffb861 }
+  #cover.gone { opacity: 0; pointer-events: none } #cover.error progress { display: none }
+  form { position: fixed; left: 16px; bottom: 16px; box-sizing: border-box; width: 330px; max-height: calc(100dvh - 32px); overflow: auto; padding: 14px 18px;
+    border: 1px solid #ffffff1f; border-radius: 16px; background: #0e1218a6; backdrop-filter: blur(14px); accent-color: #ffb861 }
+  summary { min-height: 36px; line-height: 36px; cursor: pointer } h1 { display: inline; font-size: 18px; font-weight: 600 }
+  form [name=copy] { position: absolute; top: 14px; right: 18px }
+  form p { margin: 2px 0 6px; color: #cfcac0 } fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } fieldset:disabled, button[disabled] { opacity: 0.5 }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px } output { margin-left: auto; font-variant-numeric: tabular-nums }
+  input[type=range] { width: 150px } input[type=checkbox] { width: 20px; height: 20px }
+  select, button { min-height: 36px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 9px; background: #ffffff14; color: inherit; font: inherit }
+  option { color: black } textarea { box-sizing: border-box; width: 100%; height: 90px }
+  @media (max-width: 600px) { form { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 33dvh; padding: 8px 14px } form [name=copy] { top: 8px; right: 14px } }
+</style>
+<style>[name=walk] { position: fixed; right: 24px; bottom: calc(33dvh + 24px); padding: 18px 24px; background: #0e1218a6; touch-action: none; user-select: none; -webkit-user-select: none }
+  @media (hover: hover) { [name=walk] { display: none } }   /* only a screen without a mouse needs it */</style>
+<canvas></canvas>
+<button type="button" name="walk">Walk</button>
+<div id="cover"><p>Loading the engine</p><progress></progress></div>
+<form><details open>
+  <summary><h1>Terrain</h1></summary>
+  <button type="button" name="copy" disabled>Copy this page</button>
+  <p>Walk with W, A, S and D, or hold the button. Drag to look around, Shift runs.</p>
+  <textarea name="source" readonly hidden></textarea>
+  <fieldset disabled>
+    <label>Land <select name="relief"><option>Rolling<option>Smooth<option>Rugged<option>Flat</select> <button type="button" name="other">Another one</button></label>
+    <label>Ground <select name="surface"><option value="Temperate">Grass<option value="Snow">Snow</select></label>
+    <label>Hour <output name="clock"></output> <input type="range" name="hour" min="6" max="18" step="0.05" value="16.8"></label>
+    <label>Wind where you stand <output name="wind"></output></label>
+  </fieldset>
+  <p style="font-size: 12px">The tree is from <a style="color: inherit" href="https://github.com/Game-Crafters-Guild/OpenEngine-Templates">the garden template</a>, MIT license</p>
+</details></form>
+<script>
+  // The frame of the demo: the cover, what goes wrong, and the button. A page of your own does not need it.
+  const form = document.querySelector('form'), cover = document.querySelector('#cover');
+  const say = (text, state = '') => {
+    cover.firstElementChild.textContent = text;
+    cover.className = state;   // 'gone' shows the picture
+    form.querySelector('fieldset').disabled = state !== 'gone';
+  };
+  const onProgress = ({ loaded, total }) => {
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
+    say('Starting the engine');
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
+  };
+  const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
+  const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
+  addEventListener('unhandledrejection', ({ reason }) => onFailure(reason));
+  addEventListener('error', ({ error, target }) => {   // the page's script ended, or the package did not load
+    if (error || target !== window) onFailure(error ?? new Error('The package did not load. Is there a network?'));
+  }, true);
+  let page;
+  fetch(location.href).then((answer) => answer.text()).then((text) => { page = text; form.copy.disabled = false; },
+    () => { form.copy.title = 'This page is a file on your disk already'; });
+  form.copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(page);
+      form.copy.textContent = 'Copied';
+    } catch {   // the browser refuses the clipboard: a copy by hand
+      form.source.value = page;
+      form.source.hidden = false;
+      form.source.select();
+    }
+  };
+</script>
+<script type="module">
+  import { Camera, Engine, FlyControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs';
+
+  const engine = await Engine.create({ canvas: document.querySelector('canvas'), onProgress, onError });
+  const { input, scene } = engine, { camera } = scene;
+  globalThis.engine = engine;   // for the console: engine.describe() says what the page shows
+
+  // One tree near the path, and more of them over the meadow. Each is a copy of the first.
+  const tree = await scene.load('https://game-crafters-guild.github.io/opengine-web/models/GardenTree.glb', { onProgress });
+  tree.position = [4, 0, 17];
+  const trees = [tree];
+  for (let i = 1; i < 50; ++i) {
+    const angle = 2.4 * i, distance = 24 + 26 * Math.sqrt(i);
+    trees.push(tree.clone({ position: [distance * Math.sin(angle), 0, distance * Math.cos(angle)], rotation: [0, 77 * i, 0], scale: 1 + 0.25 * Math.sin(7 * i) }));
+  }
+
+  let ground, seed = 5;
+  const makeLand = async () => {
+    say('Making the land');
+    ground?.destroy();   // a scene has one terrain
+    ground = await scene.createTerrain({ relief: form.relief.value, surface: form.surface.value, height: 45, seed });   // flat enough for grass all over
+    for (const tree of trees) tree.position.y = scene.heightAt(tree.position.x, tree.position.z) ?? 0;
+    await engine.whenReady();
+    for (let i = 0; i < 30; ++i) await new Promise(requestAnimationFrame);   // the fine shape of the land comes some frames later
+    say('', 'gone');
+  };
+  form.relief.onchange = form.surface.onchange = makeLand;
+  form.other.onclick = () => { ++seed; makeLand(); };
+  const setHour = () => {
+    const minutes = Math.round(60 * form.hour.valueAsNumber);
+    scene.sky.timeOfDay = form.hour.valueAsNumber;
+    form.clock.value = `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+  };
+  form.hour.oninput = setHour;
+  form.onchange = ({ target }) => target.blur();   // the keys go to the walk again
+
+  // A drag looks around. On a phone a finger that holds the button walks ahead, and another one looks around.
+  const look = new FlyControls(camera), button = document.querySelector('[name=walk]');
+  look.speed = 0;
+  camera.rotation = [-3, innerHeight > innerWidth ? 4 : -4, 0];   // beside the panel, and above it on an upright screen
+  scene.camera.set(Camera, { fovY: 50, autoExposureMeter: 'Lights' });   // it measures the light, so snow is white
+  let isHeld = false;
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel']) button.addEventListener(type, () => { isHeld = type === 'pointerdown'; });
+  engine.onFrame((dt) => {
+    const heading = camera.rotation.y * Math.PI / 180;
+    const step = isHeld ? { x: Math.sin(heading), z: Math.cos(heading) } : input.moveSeenFrom(camera);
+    const way = (input.isKeyDown('ShiftLeft') ? 9 : 4) * dt;   // meters in each second
+    const x = camera.position.x + way * step.x, z = camera.position.z + way * step.z, height = scene.heightAt(x, z);
+    if (height !== null) camera.position = [x, height + 1.7, z];   // the eyes of a person; the walk ends where the land ends
+    const wind = scene.windAt(camera.position);
+    form.wind.value = `${Math.hypot(wind.x, wind.y, wind.z).toFixed(1)} m/s`;
+  });
+  setHour();
+  engine.run();
+  await makeLand();
+</script>
+</html>

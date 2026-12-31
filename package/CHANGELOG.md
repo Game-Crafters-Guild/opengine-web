@@ -2,9 +2,38 @@
 
 What changed in each release of `@game-crafters-guild/openengine-web`, for a page that uses it. An alpha can change names: the table under "Names that changed" says what to write now. An exact version in your import or in your `package.json` keeps your page as it is until you change it.
 
+## 2026.12.30-alpha.2
+
+Released on 30 December 2026, with engine 2026.12.1-alpha.2. The earlier release is 2026.12.1-alpha.1.
+
+### New
+
+- **A `.gltf` with its own files**: `scene.load('models/car.gltf')` also fetches the `.bin` file and the pictures that the `.gltf` names. When one does not come, the console or the error names the file, its address and the reason.
+- **The version of the package is the day of its release.** The line under each version here names the engine in it.
+- **An exported game and the package can have different versions**: `Engine.create({ project })` opens each game whose engine answers the calls of the library. When it does not, the error says whether to export the game again or which package to install. Export a game that you exported with 2026.12.1-alpha.1 once more.
+
+### Fixed
+
+- `engine.describe()` names the light of the present hour, or says that it is not measured yet. Before, it could give the light of an earlier hour. After a change of the hour, `await engine.whenReady()` and `await engine.screenshot()` wait until the objects have the new light.
+- A model whose picture file is found beside it no longer writes an error to the console. A picture that is nowhere gives one warning with its name and the place where the file belongs.
+- When a server answers with an HTML page and not with the model, the picture, the sound or the color table, the error says so and tells you to check the path.
+- An animated character in a scene with global illumination (`DDGIVolume`) costs the graphics card far less time. In a closed room at 1904 by 985 pixels on a GeForce RTX 5080, one character of 56,000 triangles took about 12.6 ms of each frame and now takes about 1 ms.
+- In a large scene with global illumination (`DDGIVolume`), adding, copying or removing an object no longer stops the page. In a garden with many objects, each of these changes held one frame for about 190 ms, or about 280 ms without threads. That frame now takes about 5 ms (AMD Ryzen 9 9950X3D, NVIDIA GeForce RTX 5080). The bounce light of a new object arrives a moment after the object.
+- In a scene with global illumination (`DDGIVolume`), the engine no longer reads freed memory when a model is removed while the light for it is still being prepared.
+- A downloaded file is stored in one step, so a frame that adds a large model is shorter.
+- A first visit that builds large shaders no longer writes a warning after ten seconds. The console names work that still runs only when nothing gets ready for a minute.
+- Under water, the shafts of sunlight show the shadows of the sun as soon as the view under water is there.
+- The first look under the surface of the sea comes sooner. On a first visit the browser builds the program for that view in about 1.6 seconds where it needed about 6, and the one for the light that the water throws on walls in about 0.1 seconds where it needed about 5 (measured with a GeForce RTX 5080).
+- Under water, the light on the sea bed no longer has dotted lines of dark pixels.
+- The dark line on ground that falls away from the sun, where one step of the shadow's sharpness ends, is gone. The edge of a shadow no longer gets softer or harder because objects stand far away.
+- An error that a callback of `engine.onFrame` or `engine.onBeforeRender` throws in each frame reaches the console, and the `error` event of the window, once. `engine.describe()` counts it.
+- `scene.load()` of a file that is no model says so before it downloads the file.
+- A page without a game no longer asks the browser for gamepads, so a page in a frame gets no message about `allow="gamepad"`.
+- In a game that the editor exported, a splash or a wake that no view shows keeps moving over the right depth, so it no longer jumps when the camera turns back to it.
+
 ## 2026.12.1-alpha.1
 
-Released on 28 December 2026. The earlier release is 2026.11.0-alpha.2.
+Released on 28 December 2026, with engine 2026.12.1-alpha.1. The earlier release is 2026.11.0-alpha.2.
 
 ### New
 

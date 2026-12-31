@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A small game</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #0e1218; color: #f4f1ea; font: 15px/1.4 system-ui, sans-serif }
+  canvas { display: block; width: 100vw; height: 100dvh }
+  #cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #26303d, #0e1218 70%); transition: opacity 0.8s }
+  #cover p { margin: 0; max-width: 34em } #cover progress { width: 220px; height: 4px; accent-color: #ffb861 }
+  #cover.gone { opacity: 0; pointer-events: none } #cover.error progress { display: none }
+  form { position: fixed; left: 16px; bottom: 16px; box-sizing: border-box; width: 330px; max-height: calc(100dvh - 32px); overflow: auto; padding: 14px 18px;
+    border: 1px solid #ffffff1f; border-radius: 16px; background: #0e1218a6; backdrop-filter: blur(14px); accent-color: #ffb861 }
+  summary { min-height: 36px; line-height: 36px; cursor: pointer } h1 { display: inline; font-size: 18px; font-weight: 600 }
+  form [name=copy] { position: absolute; top: 14px; right: 18px }
+  form p { margin: 2px 0 6px; color: #cfcac0 } fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } fieldset:disabled, button[disabled] { opacity: 0.5 }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px } output { margin-left: auto; font-variant-numeric: tabular-nums }
+  input[type=range] { width: 150px } input[type=checkbox] { width: 20px; height: 20px }
+  select, button { min-height: 36px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 9px; background: #ffffff14; color: inherit; font: inherit }
+  option { color: black } textarea { box-sizing: border-box; width: 100%; height: 90px }
+  @media (max-width: 600px) { form { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 33dvh; padding: 8px 14px } form [name=copy] { top: 8px; right: 14px } }
+</style>
+<canvas></canvas>
+<div id="cover"><p>Loading the engine</p><progress></progress></div>
+<form><details open>
+  <summary><h1>Ten golden balls</h1></summary>
+  <button type="button" name="copy" disabled>Copy this page</button>
+  <p>Find them in a minute. W ahead, A and D to the sides, or hold a finger or the mouse where the fox should run.</p>
+  <textarea name="source" readonly hidden></textarea>
+  <fieldset disabled>
+    <label><button type="button" name="play">Play</button> <output name="found"></output></label>
+  </fieldset>
+  <p style="font-size: 12px"><a style="color: inherit" href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox">Fox</a>: model © 2014 PixelMannen (CC0); rigging and animation © 2014 tomkranis, glTF conversion © 2017 @AsoboStudio and @scurest (<a style="color: inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</p>
+</details></form>
+<script>
+  // The frame of the demo: the cover, what goes wrong, and the button. A page of your own does not need it.
+  const form = document.querySelector('form'), cover = document.querySelector('#cover');
+  const say = (text, state = '') => {
+    cover.firstElementChild.textContent = text;
+    cover.className = state;   // 'gone' shows the picture
+    form.querySelector('fieldset').disabled = state !== 'gone';
+  };
+  const onProgress = ({ loaded, total }) => {
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
+    say('Starting the engine');
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
+  };
+  const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
+  const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
+  addEventListener('unhandledrejection', ({ reason }) => onFailure(reason));
+  addEventListener('error', ({ error, target }) => {   // the page's script ended, or the package did not load
+    if (error || target !== window) onFailure(error ?? new Error('The package did not load. Is there a network?'));
+  }, true);
+  let page;
+  fetch(location.href).then((answer) => answer.text()).then((text) => { page = text; form.copy.disabled = false; },
+    () => { form.copy.title = 'This page is a file on your disk already'; });
+  form.copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(page);
+      form.copy.textContent = 'Copied';
+    } catch {   // the browser refuses the clipboard: a copy by hand
+      form.source.value = page;
+      form.source.hidden = false;
+      form.source.select();
+    }
+  };
+</script>
+<script type="module">
+  import { Camera, Engine, FollowControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs';
+
+  const canvas = document.querySelector('canvas');
+  const engine = await Engine.create({ canvas, onProgress, onError });
+  const { input, scene } = engine;
+  globalThis.engine = engine;   // for the console: engine.describe() says what the page shows
+
+  // Snowy hills in the evening. The fox hangs below an empty entity that the game moves.
+  scene.sky.timeOfDay = 17.4;
+  await scene.createTerrain({ relief: 'Smooth', surface: 'Snow', seed: 4 });
+  const heightAt = (x, z) => scene.heightAt(x, z) ?? 0;
+  const hero = scene.create({ name: 'Hero' });
+  const fox = await scene.load('https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/2bac6f8c57bf471df0d2a1e8a8ec023c7801dddf/Models/Fox/glTF-Binary/Fox.glb', { parent: hero, scale: 0.01, anchor: 'Bottom', onProgress });
+  const gold = scene.createMaterial({ baseColor: '#ffb52e', metallic: 1, roughness: 0.2 });
+  const balls = Array.from({ length: 10 }, (_, i) => scene.create({ name: `Ball ${i + 1}`, mesh: 'Sphere', material: gold }));
+
+  // A bell as a .wav file, which the page makes itself. Yours comes from an address: 'sounds/bell.mp3'.
+  const rate = 22050, wav = new DataView(new ArrayBuffer(44 + 2 * rate));
+  ['RIFF', 36 + 2 * rate, 'WAVE', 'fmt ', 16, 0x10001, rate, 2 * rate, 0x100002, 'data', 2 * rate].forEach((part, i) =>
+    typeof part === 'number' ? wav.setUint32(4 * i, part, true) : [...part].forEach((letter, k) => wav.setUint8(4 * i + k, letter.charCodeAt(0))));
+  for (let i = 0; i < rate; ++i) wav.setInt16(44 + 2 * i, 12000 * (Math.sin(0.25 * i) + 0.5 * Math.sin(0.6 * i)) * Math.exp(-5 * i / rate), true);
+  const bell = URL.createObjectURL(new Blob([wav]));
+
+  let left = 0, speed = 0;   // seconds, and meters in each second
+  const place = () => {
+    Object.assign(hero, { position: [0, heightAt(0, 0), 0], rotation: [0, 0, 0] });
+    balls.forEach((ball, i) => {   // each ball lies farther out, to a side by chance
+      const angle = 2 * Math.PI * Math.random(), x = (8 + 5 * i) * Math.sin(angle), z = (8 + 5 * i) * Math.cos(angle);
+      Object.assign(ball, { enabled: true, position: [x, heightAt(x, z) + 0.6, z] });
+    });
+  };
+  place();
+  // The keys, else a held finger or mouse button: x turns the fox and y is how fast it runs.
+  const steering = ({ x, y } = input.move) => x || y || !input.isMouseButtonDown('Left') ? { x, y: Math.max(y, 0.5 * Math.abs(x)) }
+    : { x: Math.max(-1, Math.min(1, 4 * input.mousePosition.x / canvas.clientWidth - 2)), y: 1 };
+  engine.onFrame((dt) => {
+    const { x, y } = left > 0 ? steering() : { x: 0, y: 0 }, { position, rotation } = hero, heading = rotation.y * Math.PI / 180;
+    left = Math.max(0, left - dt);
+    speed += (9 * y - speed) * Math.min(1, 5 * dt);
+    const toX = position.x + speed * dt * Math.sin(heading), toZ = position.z + speed * dt * Math.cos(heading);
+    hero.position = [toX, heightAt(toX, toZ), toZ];
+    hero.rotation = [0, rotation.y + 150 * x * dt, 0];
+    fox.animation.play(speed > 4 ? 'Run' : speed > 0.3 ? 'Walk' : 'Survey', { fade: 0.2, speed: speed > 4 ? 1.6 : 1 });
+    for (const ball of balls) {
+      if (!ball.enabled || left === 0 || Math.hypot(ball.position.x - toX, ball.position.z - toZ) > 1.2) continue;
+      ball.enabled = false;
+      scene.playSound(bell, { pitch: 1 + 0.06 * balls.filter((other) => !other.enabled).length });
+    }
+    const found = balls.filter((ball) => !ball.enabled).length;
+    if (found === balls.length) left = 0;
+    form.found.value = `${found} of ${balls.length}${left > 0 ? `, ${Math.ceil(left)} s` : ''}`;
+  });
+  canvas.style.touchAction = 'none';   // a held finger steers and does not scroll the page
+  form.play.onclick = async () => {
+    form.play.blur();   // the keys go to the fox
+    say('Opening the speakers');   // the first sound can take a moment
+    await scene.playSound(bell, { volume: 0 });
+    place();
+    left = 60;
+    say('', 'gone');
+  };
+  new FollowControls(scene.camera, hero, { distance: 6, height: 2.2 });
+  scene.camera.set(Camera, { fovY: innerHeight > innerWidth ? 65 : 50, autoExposureMeter: 'Lights' });   // it measures the light, so snow is white
+
+  engine.run();
+  await engine.whenReady();
+  say('', 'gone');
+</script>
+</html>

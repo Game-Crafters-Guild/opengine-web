@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Effects of the picture</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #0e1218; color: #f4f1ea; font: 15px/1.4 system-ui, sans-serif }
+  canvas { display: block; width: 100vw; height: 100dvh }
+  #cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #26303d, #0e1218 70%); transition: opacity 0.8s }
+  #cover p { margin: 0; max-width: 34em } #cover progress { width: 220px; height: 4px; accent-color: #ffb861 }
+  #cover.gone { opacity: 0; pointer-events: none } #cover.error progress { display: none }
+  form { position: fixed; left: 16px; bottom: 16px; box-sizing: border-box; width: 330px; max-height: calc(100dvh - 32px); overflow: auto; padding: 14px 18px;
+    border: 1px solid #ffffff1f; border-radius: 16px; background: #0e1218a6; backdrop-filter: blur(14px); accent-color: #ffb861 }
+  summary { min-height: 36px; line-height: 36px; cursor: pointer } h1 { display: inline; font-size: 18px; font-weight: 600 }
+  form [name=copy] { position: absolute; top: 14px; right: 18px }
+  form p { margin: 2px 0 6px; color: #cfcac0 } fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } fieldset:disabled, button[disabled] { opacity: 0.5 }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px } output { margin-left: auto; font-variant-numeric: tabular-nums }
+  input[type=range] { width: 150px } input[type=checkbox] { width: 20px; height: 20px }
+  select, button { min-height: 36px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 9px; background: #ffffff14; color: inherit; font: inherit }
+  option { color: black } textarea { box-sizing: border-box; width: 100%; height: 90px }
+  @media (max-width: 600px) { form { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 33dvh; padding: 8px 14px } form [name=copy] { top: 8px; right: 14px } }
+</style>
+<style>@media (min-width: 601px) { form { left: auto; right: 16px } }   /* the video tape writes its date at the lower left */</style>
+<canvas></canvas>
+<div id="cover"><p>Loading the engine</p><progress></progress></div>
+<form><details open>
+  <summary><h1>Effects</h1></summary>
+  <button type="button" name="copy" disabled>Copy this page</button>
+  <p>Each effect changes the whole picture with the code below. Hold the button to see the picture without it.</p>
+  <textarea name="source" readonly hidden></textarea>
+  <fieldset disabled>
+    <label>Effect <select name="effect"></select></label>
+    <label><button type="button" name="next">Next effect</button> <button type="button" name="compare" style="touch-action: none; user-select: none; -webkit-user-select: none">Hold to compare</button></label>
+    <output name="code" style="display: block; min-height: 5.6em; margin: 6px 0; white-space: pre-wrap; overflow-x: auto; font: 11px/1.5 ui-monospace, monospace; color: #ffd9a3"></output>
+  </fieldset>
+  <p style="font-size: 12px"><a style="color: inherit" href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox">Fox</a>: model © 2014 PixelMannen (CC0); rigging and animation © 2014 tomkranis, glTF conversion © 2017 @AsoboStudio and @scurest (<a style="color: inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</p>
+</details></form>
+<script>
+  // The frame of the demo: the cover, what goes wrong, and the button. A page of your own does not need it.
+  const form = document.querySelector('form'), cover = document.querySelector('#cover');
+  const say = (text, state = '') => {
+    cover.firstElementChild.textContent = text;
+    cover.className = state;   // 'gone' shows the picture
+    form.querySelector('fieldset').disabled = state !== 'gone';
+  };
+  const onProgress = ({ loaded, total }) => {
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
+    say('Starting the engine');
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
+  };
+  const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
+  const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
+  addEventListener('unhandledrejection', ({ reason }) => onFailure(reason));
+  addEventListener('error', ({ error, target }) => {   // the page's script ended, or the package did not load
+    if (error || target !== window) onFailure(error ?? new Error('The package did not load. Is there a network?'));
+  }, true);
+  let page;
+  fetch(location.href).then((answer) => answer.text()).then((text) => { page = text; form.copy.disabled = false; },
+    () => { form.copy.title = 'This page is a file on your disk already'; });
+  form.copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(page);
+      form.copy.textContent = 'Copied';
+    } catch {   // the browser refuses the clipboard: a copy by hand
+      form.source.value = page;
+      form.source.hidden = false;
+      form.source.select();
+    }
+  };
+</script>
+<script type="module">
+  import { Camera, Engine, OrbitControls, AmbientOcclusionEffect, BloomEffect, ColorFilterEffect, ColorGradeEffect, CrtEffect, CubeLutEffect, DepthOfFieldEffect,
+    FilmSimulationEffect, HeatDistortionEffect, HeightFogEffect, ScreenSpaceReflectionsEffect, VhsEffect, VignetteEffect, VolumetricFogEffect }
+    from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs';
+
+  const engine = await Engine.create({ canvas: document.querySelector('canvas'), onProgress, onError });
+  const { scene } = engine;
+  globalThis.engine = engine;   // for the console: engine.describe() says what the page shows
+
+  // A dark mirror of a floor in the evening, a fox, and balls in all colors that go far away.
+  scene.sky.timeOfDay = 17;
+  const fox = await scene.load('https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/2bac6f8c57bf471df0d2a1e8a8ec023c7801dddf/Models/Fox/glTF-Binary/Fox.glb', { scale: 0.01, rotation: [0, -120, 0] });
+  fox.animation.play('Survey');
+  scene.create({ name: 'Floor', mesh: 'Plane', material: scene.createMaterial({ baseColor: '#14181d', roughness: 0.08 }), scale: 4000 });
+  for (let i = 0; i < 60; ++i) {
+    const along = 1.5 + 3 * Math.floor(i / 2), side = i % 2 ? 1.9 : -1.9;
+    scene.create({ name: 'Ball', mesh: 'Sphere', material: scene.createMaterial({ baseColor: `hsl(${47 * i} 85% 50%)`, roughness: 0.15 }), position: [0.9 * along + 0.42 * side, 0.4, 0.9 * side - 0.42 * along], scale: 0.8 });
+  }
+
+  const table = await scene.loadColorTable(URL.createObjectURL(new Blob(['LUT_3D_SIZE 2\n1 1 1\n0 1 1\n1 0 1\n0 0 1\n1 1 0\n0 1 0\n1 0 0\n0 0 0\n'])));   // a .cube file: here each color is its opposite
+  // The panel shows the code of the effect that runs. The values are strong, so that each effect shows at once.
+  const effects = {
+    'Reflections': () => { scene.effects.set(ScreenSpaceReflectionsEffect, {}); scene.camera.set(Camera, { antiAliasing: 'TAA' }); },
+    'Blur of what is out of focus': () => { scene.effects.set(DepthOfFieldEffect, { maxRadius: 48 }); scene.camera.set(Camera, { aperture: 1, sensorHeightMm: 100, focusDistance: 7 }); },
+    'Glow': () => scene.effects.set(BloomEffect, { threshold: 0.6, intensity: 2.5 }),
+    'Dirt on the lens': () => scene.effects.set(BloomEffect, { lensDirtEnabled: true, lensDirtIntensity: 5 }),
+    'Dense haze': () => scene.effects.set(HeightFogEffect, { minDistance: 5, smoothLength: 10, maxDistance: 60 }),
+    'Fog in the light of the sun': () => scene.effects.set(VolumetricFogEffect, { density: 0.05 }),
+    'The colors of a table': () => scene.effects.set(CubeLutEffect, { lutAssetGuid: table }),
+    'A color over the picture': () => scene.effects.set(ColorFilterEffect, { color: 'orange' }),
+    'No colors': () => scene.effects.set(ColorGradeEffect, { saturation: 0 }),
+    'Dark corners': () => scene.effects.set(VignetteEffect, { intensity: 1 }),
+    'Old film': () => scene.effects.set(FilmSimulationEffect, { grainIntensity: 3, dustAmount: 8 }),
+    'An old monitor': () => scene.effects.set(CrtEffect, { curvature: 0.3, scanlines: 0.8 }),
+    'A video tape': () => scene.effects.set(VhsEffect, { wobble: 2, tapeNoise: 2, scanlines: 2, colorBleedOffset: 16, overlaySize: 3 }),
+    'Hot air': () => scene.effects.set(HeatDistortionEffect, { strength: 14, distanceStart: 0, distanceEnd: 0.001, directionalFalloff: 0 }),
+    'Contact shade': () => scene.effects.set(AmbientOcclusionEffect, { intensity: 4, radius: 4 }),
+  };
+  // Some effects are there from the start, with values of their own: they get these back, and the others go.
+  const keep = (effect) => {
+    const now = scene.effects.get(effect), values = now && { ...now };
+    return () => values ? scene.effects.set(effect, values) : scene.effects.remove(effect);
+  };
+  const takeBack = [AmbientOcclusionEffect, BloomEffect, ColorFilterEffect, ColorGradeEffect, CrtEffect, CubeLutEffect, DepthOfFieldEffect,
+    FilmSimulationEffect, HeatDistortionEffect, HeightFogEffect, ScreenSpaceReflectionsEffect, VhsEffect, VignetteEffect, VolumetricFogEffect].map(keep);
+  const show = (isCompared) => {
+    for (const back of [...takeBack, () => scene.camera.set(Camera, lens)]) back();
+    const run = Object.values(effects)[form.effect.selectedIndex];
+    if (isCompared !== true) run();
+    form.code.value = String(run).split(/=> (?:{ )?| }$/)[1].replaceAll('; ', ';\n');   // without the arrow and the braces
+  };
+  for (const text in effects) form.effect.add(new Option(text));
+  form.effect.onchange = show;
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'pointerleave']) form.compare.addEventListener(type, () => show(type === 'pointerdown'));
+  form.next.onclick = () => { form.effect.selectedIndex = (form.effect.selectedIndex + 1) % form.effect.length; show(); };
+  const controls = Object.assign(new OrbitControls(scene.camera), { heading: 291, elevation: 5.5, distance: 7, minElevation: 1, maxDistance: 30 });
+  controls.target.set(0, 0.7, 0);
+  scene.camera.set(Camera, { fovY: 34, exposureCompensation: 0.5, antiAliasing: 'TAA' });   // the reflections need TAA
+  // An upright screen gets a wider lens and a look further down, with the scene above the panel.
+  const { fovY } = scene.camera.get(Camera), isUpright = innerHeight > innerWidth;
+  if (isUpright) { scene.camera.set(Camera, { fovY: 4 / 3 * fovY }); controls.elevation += fovY / 5; controls.target.y -= controls.distance * fovY / 315; }
+  const { aperture, focusDistance, sensorHeightMm } = scene.camera.get(Camera), lens = { aperture, focusDistance, sensorHeightMm };
+  show();
+  engine.run();
+  await engine.whenReady();
+  say('', 'gone');
+</script>
+</html>

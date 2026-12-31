@@ -4,7 +4,7 @@
 
 A 3D engine for web pages. Load a glTF model, light it with a real sun and sky, and move it with a few lines of JavaScript. `scene.createTerrain()` makes land with grass, `scene.createSea()` a sea to the horizon, and `playSound` plays a file from an object. It draws with WebGPU.
 
-**A first visit downloads 9 MB** from the CDN of the first page: the library, one engine module, and the engine's shaders and textures. A server that does not compress sends 26 MB. The browser keeps the files for the next visit. Use this engine for a page whose main content is a 3D scene. It is too large for a small decoration.
+**A first visit downloads 8.8 MB** from the CDN of the first page: the library, one engine module, and the engine's shaders and textures. A server that does not compress sends 26 MB. The browser keeps the files for the next visit. Use this engine for a page whose main content is a 3D scene. It is too large for a small decoration.
 
 **Early access (alpha).** The engine and this API change between releases: [CHANGELOG.md](https://github.com/Game-Crafters-Guild/opengine-web/blob/main/package/CHANGELOG.md) says what changed and what to write now. Install the newest prerelease with `npm install @game-crafters-guild/openengine-web@alpha`. A plain `npm install` takes the `latest` tag, which can be an older version.
 
@@ -16,7 +16,7 @@ A 3D engine for web pages. Load a glTF model, light it with a real sun and sky, 
 
 ## Start with one HTML file
 
-Save this as `index.html` and open it in Chrome or Edge, from your disk or from a server. It needs no install and no build (`examples/one-file.html` in the package). The first visit downloads the engine, 9 MB, and the page is white until the engine starts.
+Save this as `index.html` and open it in Chrome or Edge, from your disk or from a server. It needs no install and no build (`examples/one-file.html` in the package). The first visit downloads the engine, 8.8 MB, and the page is white until the engine starts.
 
 ```html
 <!doctype html>
@@ -28,7 +28,7 @@ Save this as `index.html` and open it in Chrome or Edge, from your disk or from 
 <canvas></canvas>
 <script type="module">
   try {
-    const { Engine, OrbitControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.1-alpha.1/openengine.mjs');
+    const { Engine, OrbitControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs');
     const canvas = document.querySelector('canvas');
     const engine = await Engine.create({ canvas });
     // The address of your own model goes here: a .glb file on a host that lets other sites read it (CORS).
@@ -36,6 +36,7 @@ Save this as `index.html` and open it in Chrome or Edge, from your disk or from 
     new OrbitControls(engine.scene.camera).frame(model);   // drag to orbit, wheel to zoom
     engine.run();
   } catch (error) {
+    console.error(error);   // with the number of the line
     document.body.textContent = error.message;   // a start that fails says why on the page
   }
 </script>
@@ -115,10 +116,10 @@ The number of a lamp is in lumens: a bulb is 800 lumens, and 64 candelas (`inten
 | `Engine.checkSupport()` | Answers `{ supported, code, reason }` without a download. `supported` is false when the browser has no WebGPU or no GPU for it, or when the GPU or its driver lacks what the engine needs; `reason` says which, and what helps, and `code` is the same as the one of the error. `Engine.create` can still fail, for example without a network, so catch its error too. |
 | `Engine.create({ canvas, signal, onError, onProgress, logLevel, look, threads, ownsPage, maxDrawingBufferPixels })` | Loads the engine, starts WebGPU on the canvas, and makes a world with a camera and the light of a late afternoon (`look`, `'Afternoon'`): a sun, a sky, bloom, ambient occlusion and a color grade. [The canvas](#the-canvas) says how the page sizes it. `ownsPage: true` is for a game on a canvas that fills the page: the canvas takes [the keys and the wheel that scroll it](#what-the-browser-still-does). |
 | `engine.run()` | Starts the frame loop, and with it the sound (`engine.stop()` stops both, and `run` goes on). |
-| `await engine.whenReady()` | Resolves when the picture is complete: each model, texture and shader of the scene is there, and the frame shows them. [Take a cover off the canvas](#download-progress) then. Before `engine.run()` it says that the next picture shows the scene whole. It works again after a change of the scene, but it does not wait for [the light of a new hour or the fine shape of new land](#known-faults-and-what-to-do-instead). |
+| `await engine.whenReady()` | Resolves when the picture is complete: each model, texture and shader of the scene is there, and the frame shows them. [Take a cover off the canvas](#download-progress) then. Before `engine.run()` it says that the next picture shows the scene whole. It works again after a change of the scene: after a new hour, the objects have its light then. It does not wait for [the fine shape of new land](#known-faults-and-what-to-do-instead). |
 | `engine.onFrame((dt, realDt) => ...)` | Runs a function every frame, before the controls of the camera and the engine's systems. `dt` is the step in seconds for what you move: 0 in the first frame after a stop, and at most 0.25, so nothing jumps after a slow frame or in a hidden tab. `realDt` is the time that passed, for a clock. It returns the function that ends it. |
 | `engine.onBeforeRender(() => ...)` | Runs a function every frame after all that moves, the controls of the camera and the animations too, and before the picture. It reads the scene as the picture shows it, for [HTML labels over objects](#labels-over-objects), and changes nothing in it. |
-| `await engine.screenshot({ type, quality })` | The scene as a picture, in the size of the drawing buffer: a `Blob`, for a link or an upload. It is the first frame that shows all that you set before the call, also a model or a `baseColorTexture` that is still on its way, so it takes some frames. Only [the light of a new hour and the fine shape of new land](#known-faults-and-what-to-do-instead) can be missing in it. A PNG without a `type`, or `'image/jpeg'` (no transparency) and `'image/webp'` with a `quality` from 0 to 1. The page's own HTML over the canvas is not in it. |
+| `await engine.screenshot({ type, quality })` | The scene as a picture, in the size of the drawing buffer: a `Blob`, for a link or an upload. It is the first frame that shows all that you set before the call, also a model or a `baseColorTexture` that is still on its way, so it takes some frames. Two things can still be on their way: [the fine shape of new land](#known-faults-and-what-to-do-instead), and [the brightness](#known-faults-and-what-to-do-instead) for about ten seconds after the start and after a large change of the light, such as a jump of the hour from day to night. A PNG without a `type`, or `'image/jpeg'` (no transparency) and `'image/webp'` with a `quality` from 0 to 1. The page's own HTML over the canvas is not in it. |
 | `engine.describe()` | What is on the page, in plain text for you or for an AI assistant: `console.log(engine.describe())`. First the errors of the page, then whether the engine draws, the camera, the light in numbers, the terrain with its size and how high the camera is over its ground, the height of the sea, and each object with its size, its place, and where it stands in the picture or why it does not show. It is for looking and not for each frame, and its words can change in each release. |
 | `await engine.dispose()` | Ends the engine: its frames, GPU device, worker threads, memory and page listeners; resolves when all of it is gone and the last save of a [game](#a-game-that-the-editor-exported) is with the browser. |
 | `scene.load(url, { name, position, rotation, scale, parent, anchor, onProgress, signal })` | Fetches a glTF or GLB model and places it; resolves to its root entity. `anchor: 'Bottom'` stands the model on `position` and `'Center'` puts its middle there, wherever the origin of the file is. Without a `name` the model has the name of its file. Each call places another copy, and while the scene has one, no call fetches the URL again: a copy with `enabled = false` keeps the model for later. [Loading a model](#loading-a-model) has the rules for the URL and the file. |
@@ -182,23 +183,27 @@ This release has these faults. A fault that is not here is new to us: please rep
 | A glass, a clear coat, a sheen, an iridescence or an anisotropy that a picture of the file varies is the same on the whole part: the engine reads the numbers of these layers, and of their pictures only the normals of a clear coat. | Give each region a material of its own with its number. |
 | A model that needs `KHR_draco_mesh_compression` or `KHR_texture_basisu` does not load; the error names the extension. | Export it without this compression, or with `EXT_meshopt_compression`, with PNG or JPEG pictures, and let the server compress the file. |
 | A picture on the built-in cube is mirrored from top to bottom. | Mirror the picture file from top to bottom, or load a cube as a model. |
+| A new `Light` without a `type` is a second sun: it lights the whole scene, with 100,000 lux, and not the place around its entity. | Name the type: `lamp.set(Light, { type: 'Point' })`, or `'Spot'` for a cone. The sun of the scene is `scene.sun`. |
 | At night the picture is dark: the moon lights the scene, a side that looks away from the moon is almost black, and beside a lamp the sky is almost black too. The hours from 18 to 22 are checked on a page, on the day and at the latitude of the start. | Put a `Light` beside what must be seen. For a dark scene with lamps, switch off the sun and the sky (`enabled = false`) and the clouds, and give `scene.background` a dark color. |
-| After a jump of the hour, such as `scene.sky.timeOfDay` from 12 to 18, the objects keep the light of the old hour for some frames. `await engine.whenReady()` and `await engine.screenshot()` do not wait for the new light, and `engine.describe()` can still give the old strength of the light. | Let the engine run for ten seconds after the jump, and make the picture then: `await new Promise((resolve) => setTimeout(resolve, 10000))`. The new light is there in less than three; the rest is for the camera, which [adapts](#exposure-and-emission) to the dark. For the strength of the light call `describe()` [five times](#an-evening-with-lamps). |
+| The camera [adapts](#exposure-and-emission) for about ten seconds after the start and after a large change of the light. A picture that `await engine.screenshot()` makes in that time can be too dark or too bright. After a jump of the hour from day to night it is too dark. | Let the engine run for ten seconds first, and make the picture then: `await new Promise((resolve) => setTimeout(resolve, 10000))`. |
 | Directly after `scene.createTerrain` and a move of the camera, the land can show coarse triangles for some frames: in the canvas after `await engine.whenReady()`, and in the first `engine.screenshot()`. | Make the picture twice, and use the second one. |
+| In the first frames after `scene.createTerrain`, `ground.bounds` is flat, at the height of the lowest ground, so `controls.frame(ground)` puts the camera too low. | Read the box, and frame the land, after `engine.run()` and `await engine.whenReady()`. |
 | The picture stands still for some seconds when the first mesh with a new kind of material shows, while the browser compiles its program. | Load and place the models before you take a cover off the canvas, and take it off after `await engine.whenReady()`. Give a mesh that will fade a material with `transparent: true`, so the program of its fade is built in the same time. |
+| Without threads, the engine reads a model file in one frame, so a large file makes one long frame: about 15 ms for a file of 2.4 MB, and up to 220 ms for one of 25 MB (AMD Ryzen 9 9950X3D). | Load the models before you take a cover off the canvas, or give the page [the two headers](#one-thread-or-many) of the build with threads. |
 | On a computer, Chrome keeps about 6 MB of a page's built shader programs between visits. A page with many materials and effects, or with a sea and a dive, has more: it builds some of them again on each visit, which can take several seconds, and for the view under water [up to 20](#the-sea). | On such a page, keep a cover on the canvas at each start, and take it off after `await engine.whenReady()`. A page where people dive needs [one more step](#the-sea). The next update is to make the largest programs smaller. |
 | `find` gives null for a node of a model that draws nothing, such as a pivot, and for the parts of a still model of 32 meshes or more that the engine joined into one mesh per material. A part that turns takes no other part along, because all of them stand directly in the model. | Load the part as a file of its own and attach it: `wheel.parent = car`. |
 | `scene.pick` finds an animated model where it rests, and not in the pose of its clip, so a click can miss it. | Pick against a mesh of your own that moves with the model. |
 | `bounds` of a skinned model is the box that it has without its clip, so a raised arm or a jump can leave it. | Add room to the box, or follow a bone: `const head = scene.create({ parent: robot })`, then `head.set(BoneSocket, { boneName: 'Head' })`, and read `head.worldPosition` in `engine.onBeforeRender`. |
 | A clip whose name has more than 63 bytes plays the first clip. | Give the clip a shorter name in the file. |
 | A terrain with a `size` above 128 takes about 215 MB of the GPU's memory for its triangles, a small one as much as a large one. Its heights and pictures come on top. On a phone this can be too much, and the engine ends with the code `'OutOfMemory'`. | [Start again with less memory](#start-again-with-less-memory): fewer pixels, no MSAA and smaller shadow maps make room for it. If that is not enough, leave the terrain out in the second start. |
+| The bounced light of a closed room (`DDGIVolume`) can need several minutes after the start until it has its final brightness. Until then the room can be a little too bright or too dark. | Make a picture of such a room only after that, or leave the volume out. |
 | Global illumination (`DDGIVolume`) is a preview: creases and the place where a thing stands on the floor can be too dark. | Leave it out where that shows. |
 
 ## Browsers
 
 WebGPU is required, and there is no other renderer to fall back to. This release was tested in Chrome 159 on Windows 11 with an NVIDIA GeForce RTX 5080: each example and each step of the tutorial. Edge, and a Safari or Firefox that has WebGPU, should start it, but nobody tested this release there, or on a Mac, on Linux or on a phone. The page must come from https, from localhost or from your disk.
 
-With the sky and a model of 9 MB, Chrome on Windows uses about 570 MB for the tab and about 1,300 MB for the GPU process, which all tabs share. On a first visit the GPU process uses about 1,700 MB. This release makes no promise for phones.
+With the sky and a model of 9 MB, Chrome on Windows uses about 570 MB for the tab and about 1,350 MB for the GPU process, which all tabs share. On a first visit the GPU process uses about 1,680 MB. This release makes no promise for phones.
 
 Without WebGPU or a GPU for it, `Engine.create` stops its download and rejects with one sentence that says the cause and what helps. A page that wants to show something else instead asks first:
 
@@ -264,7 +269,7 @@ The engine has these systems for games that its editor makes. A page has no supp
 
 ## The canvas
 
-The page sizes the canvas as it sizes an image: with CSS, and with its `width` and `height` attributes where no CSS does (`max-width: 100%; height: auto` keeps their shape). The engine draws at that size times `devicePixelRatio`, lowered to fit `maxDrawingBufferPixels`: 1,000,000 on a phone or tablet by default, no limit elsewhere, and `Infinity` lifts it.
+The page sizes the canvas as it sizes an image: with CSS, and with its `width` and `height` attributes where no CSS does (`max-width: 100%; height: auto` keeps their shape). The engine draws at that size times `devicePixelRatio`, lowered to fit `maxDrawingBufferPixels`: 1,000,000 on a phone or tablet by default, no limit elsewhere, and `Infinity` lifts it. A new size comes with a frame of the engine: until `engine.run()`, and after `engine.stop()`, `canvas.width` can still be the old one.
 
 - **A canvas without a size** (`display: none`, a closed tab of the page, or not in the document yet) stops the frames, and they go on when it has one. The console says so when the canvas still has no size three seconds after `engine.run()`: often a `height: 100%` in a parent without a height.
 - **A picture that does not fit into the GPU's memory** gets fewer pixels, and the page goes on. It keeps its place and its shape and is softer. Some seconds after the canvas has its last size, the engine tries once to give it all its pixels again. When that does not fit, the canvas is black for a moment, and the next try comes 30 seconds later or more, after another change of the size. The console names the size that does not fit. To keep the picture sharp, take off what costs memory: MSAA, a large shadow map or an effect.
@@ -420,7 +425,7 @@ Each error of the library is an `OpenEngineError`. `error.message` says what is 
 | `'CallOrder'` | A call came at a time when it cannot run, such as a second engine on one canvas. | Move the call. |
 | `'Destroyed'`, `'Disposed'` | The entity is gone, or the page ended the engine, the material or the controls. | Drop the handle. `entity.destroyed` asks without an error. |
 | `'Aborted'` | The page aborted its `signal`, or called `scene.clear()` while the call was open. | Nothing. |
-| `'VersionMismatch'` | The library and the engine's files are from different releases. | Copy all files of one release. |
+| `'VersionMismatch'` | The library and the engine's files are from different releases, or the engine of an exported game does not answer the calls of this library. | Copy all files of one release. For a game, do what the message says. |
 | `'Engine'` | Something else failed inside the engine. | Report it with the message. |
 
 ## Names that you may look for
@@ -677,7 +682,7 @@ A part with several materials gives them as one. `set` changes all of them, and 
 - `controls.autoRotate = 20` takes the camera around by 20 degrees in each second, until the visitor drags: then it is 0.
 - `controls.target.copy(car.worldPosition)` in `engine.onFrame` follows a car, also one below a parent.
 - `scene.camera.position = [0, 2, 8]` puts the camera there, and the controls go on from that place around their target. Where the camera looks is `controls.target` alone, so `lookAt` on the camera does nothing, and the console says so once.
-- `minDistance`, `maxDistance`, `minElevation` and `maxElevation` hold at all times: `controls.minElevation = 0` keeps the camera above the floor.
+- `minDistance`, `maxDistance`, `minElevation` and `maxElevation` hold at all times: `controls.minElevation = 0` keeps a turn at the height of the target or above it; a drag with the right button moves the target.
 - The camera stays 0.5 m over [a terrain](#a-terrain), so no drag and no zoom takes it into a hill. It comes down again behind the hill, because `elevation` and `distance` keep their values.
 
 After a drag, and with `seconds`, the camera needs a moment to get there, and a write meanwhile changes where it goes: `const { heading } = controls; controls.frame(model, { elevation: 80, seconds: 1 }).heading = heading;` moves above the model and stays on the side where the camera is. For a camera with `perspective: false`, `distance`, the wheel and a pinch set its `orthographicSize`, the height of the picture.
@@ -722,7 +727,7 @@ An HTML element follows an object with `scene.project`. The element starts at th
 <canvas></canvas>
 <p hidden>Robot</p>
 <script type="module">
-  import { Engine, OrbitControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.1-alpha.1/openengine.mjs';
+  import { Engine, OrbitControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs';
 
   const engine = await Engine.create({ canvas: document.querySelector('canvas') });
   const { scene } = engine, label = document.querySelector('p');
@@ -811,6 +816,8 @@ grayRoom.set(ColorGradeEffect, { saturation: 0 });
 engine.run();
 ```
 
+The limits of the exposure follow the same rule. An `ExposureAdjustmentEffect` in the box takes the place of the one of the scene, with both of its limits: `minEv`, which counts with `clampMin: true`, and `maxEv`, which counts with `clampMax: true`. A fixed limit fits a page with a fixed hour. When your code moves the limit of the scene with the hour, a number that is right in the box at noon makes the box almost black in the evening: set the limit of the box in the same code, or give the box the effect without a limit, `grayRoom.set(ExposureAdjustmentEffect, {})`.
+
 A box with a `VolumetricFogEffect` is a fog bank, which you also see from outside. It adds its fog to the fog of the scene. With `densityMode: 'Subtractive'` it takes fog out instead, and with `densityMode: 'Override'` its fog replaces the fog of the scene in the box. When the scene has a `VolumetricFogEffect` too, the noise, `sunScatteringTint`, `ambientScatteringTint`, `anisotropy` and `maxDistance` are those of the scene: a bank that is farther away than that `maxDistance` is not drawn.
 
 ## A floor and global illumination
@@ -838,7 +845,7 @@ The camera adapts to the light, so the picture stays bright until the sky is nea
 |---|---|---|---|---|---|---|
 | Lumens | 3,000,000 | 1,500,000 | 300,000 | 6,000 | 400 | 150 |
 
-At twice the height take four times as much. Another place, with another sky or more shade, needs other numbers: set `exposureControl: 'Manual'` for a moment, and `engine.describe()` says what the light asks for, "about EV 10.9, lamps not counted". This number comes late: after a change of the hour, call `describe()` five times, a second apart, and take the last one. Each EV more is twice the lumens.
+At twice the height take four times as much. Another place, with another sky or more shade, needs other numbers: set `exposureControl: 'Manual'` for a moment, and `engine.describe()` says what the light asks for, "about EV 10.9, lamps not counted". After a change of the hour, write `await engine.whenReady()` first. Each EV more is twice the lumens.
 
 ```js
 import { Camera, Engine, Light, PostProcessVolume } from '@game-crafters-guild/openengine-web';
@@ -1190,7 +1197,9 @@ The lumens of a spot light leave through its cone: in lumens a narrower beam get
 
 ## Loading a model
 
-**The URL.** Its path must end in a file name with its extension; a query after it is fine (`robot.glb?v=2`). `scene.load(URL.createObjectURL(file) + '#' + file.name)` loads a file that the visitor opened. A `.gltf` with separate `.bin` and picture files does not load: export one `.glb`.
+**The URL.** Its path must end in a file name with its extension; a query after it is fine (`robot.glb?v=2`). A path without a host starts at the address of the page, and the file must be in the folder that your server serves. With Vite that folder is `public/`, and the address leaves it out: `scene.load('models/robot.glb')` loads the `robot.glb` in its folder "models". When the error says that the server answered with an HTML page, the path is wrong: Vite and most other development servers send the page of the site for an address that they do not have. `scene.load(URL.createObjectURL(file) + '#' + file.name)` loads a file that the visitor opened.
+
+**A `.gltf` with files of its own** loads as the `.glb` with the same content: `scene.load('models/robot/robot.gltf')` fetches the `.bin` file and the pictures that the model names. Put the whole folder of the export on your server. The names count from the address that you give, also after a redirect, and a query in that address does not go with them. In a name inside the model, write `#` and `?` as `%23` and `%3F`. A model gets files from its own site only. Without its `.bin` file the load rejects; without a picture the model shows, and a warning in the console names the picture, its address and the reason. A file that the visitor opened has no folder, so a `.gltf` must hold everything itself then: export one `.glb`, which is also one request in place of many.
 
 **Another model in the place of one:** `const next = await scene.load(url)` first, and `model.destroy()` after it. So the old model shows until the new one is there, and it stays when the new one does not load. The memory of the old one is free after the next frame.
 
@@ -1198,7 +1207,7 @@ The lumens of a spot light leave through its cone: in lumens a narrower beam get
 
 **What a `.glb` file can have.** Metal and roughness materials with all their pictures, `KHR_materials_emissive_strength`, `KHR_materials_ior`, `KHR_materials_specular`, `KHR_texture_transform`, `KHR_mesh_quantization`, skins and clips. PNG and JPEG pictures. The lights and the cameras of a file do not come along: make them with `scene.create` and `Light`. A material without light (`KHR_materials_unlit`) is lit like the others.
 
-**Glass and other layers.** `KHR_materials_transmission`, `KHR_materials_volume`, `KHR_materials_clearcoat`, `KHR_materials_sheen`, `KHR_materials_iridescence` and `KHR_materials_anisotropy` draw with the numbers of the file, and a clear coat with its normal picture. Their other pictures do not draw yet. The first material with one of these layers brings the shaders of all of them, about 1.5 MB. Until they are there, the part draws without the layers, and glass as a plain transparent surface, with each color and picture that the page sets. `await engine.whenReady()` waits for them. When they do not come, the part stays as it is, `whenReady()` resolves, and the console names the material, its layers and the reason.
+**Glass and other layers.** `KHR_materials_transmission`, `KHR_materials_volume`, `KHR_materials_clearcoat`, `KHR_materials_sheen`, `KHR_materials_iridescence` and `KHR_materials_anisotropy` draw with the numbers of the file, and a clear coat with its normal picture. Their other pictures do not draw yet. The first material with one of these layers brings the shaders of all of them, about 1.4 MB. Until they are there, the part draws without the layers, and glass as a plain transparent surface, with each color and picture that the page sets. `await engine.whenReady()` waits for them. When they do not come, the part stays as it is, `whenReady()` resolves, and the console names the material, its layers and the reason.
 
 A material pays for the layers that it has, and for no other. The time to draw one full screen of it, with 1 for a material without a layer (Chrome, RTX 5080, 1920 × 1080):
 
@@ -1242,7 +1251,7 @@ await engine.whenReady();
 status.value = '';
 ```
 
-**Take the status, or a cover, off after `engine.whenReady()`**, as the last lines do. It resolves when all that the page made and asked for is in the picture, also the sky and a texture that you gave to a material. Only [the light of a new hour and the fine shape of new land](#known-faults-and-what-to-do-instead) can come later. `scene.load` answers for its own model alone. When nothing of the picture moves for 60 seconds, because a host does not answer, `whenReady` resolves as well, and the console names what is still open.
+**Take the status, or a cover, off after `engine.whenReady()`**, as the last lines do. It resolves when all that the page made and asked for is in the picture, also the sky and a texture that you gave to a material. Only [the fine shape of new land](#known-faults-and-what-to-do-instead) can come later. `scene.load` answers for its own model alone. When nothing of the picture moves for 60 seconds, because a host does not answer, `whenReady` resolves as well, and the console names what is still open.
 
 A page can wait before it starts the frames, too. The scene is loaded and its programs are ready then: the next picture shows it whole.
 
@@ -1259,11 +1268,11 @@ cover.remove();
 engine.run();
 ```
 
-**After the download the engine starts**, which takes 0.17 seconds to the end of `Engine.create` and 1.7 seconds to the complete picture, on a first visit to the tutorial's first page (AMD Ryzen 9 9950X3D, NVIDIA GeForce RTX 5080). The last report has `loaded` equal to `total`: show "Starting the engine…" in place of the bar until `Engine.create` resolves.
+**After the download the engine starts.** With 2026.12.1-alpha.1 this took 0.17 seconds to the end of `Engine.create` and 1.7 seconds to the complete picture, on a first visit to the tutorial's first page (AMD Ryzen 9 9950X3D, NVIDIA GeForce RTX 5080). The last report has `loaded` equal to `total`: show "Starting the engine…" in place of the bar until `Engine.create` resolves.
 
 The bytes are network bytes when the server sends `Content-Length` (a file it compresses counts its compressed size), and otherwise the file's decompressed bytes. `loaded / total` is the fraction done either way, so show a percentage rather than megabytes. `loaded` never decreases.
 
-`total` is 0 while a size is unknown: a model that the server compresses has none until it has arrived (draw the bar without a value then). The total of `Engine.create` is known from the first report, which has `loaded` 0. A URL that the engine already has, or that another call loads, reports nothing.
+`total` is 0 while a size is unknown (draw the bar without a value then): a model that the server compresses has none until it has arrived, and a `.gltf` has none until the server has answered for each file that it names. The total of `Engine.create` is known from the first report, which has `loaded` 0. A URL that the engine already has, or that another call loads, reports nothing.
 
 A server that compresses the files sends less, so turn on compression for `.js`, `.mjs` and `.wasm` files.
 
@@ -1305,14 +1314,15 @@ The worker sends the policy `require-corp`, which every browser with threads kno
 
 ## A game that the editor exported
 
-A page can open a whole game that the OpenEngine editor exported for the web. Export the project, copy the export's folder to your site, and name that folder: `Engine.create({ canvas, project: './game/' })`. The game runs on the engine files of its own export, so the page downloads no other engine.
+A page can open a whole game that the OpenEngine editor exported for the web. Export the project, copy the export's folder to your site, and name that folder: `Engine.create({ canvas, project: './game/' })`. The game runs on the engine files of its own export, so the page downloads no other engine. The editor 2026.12.0-alpha.1 makes no game for `project`.
 
 - **The first scene is there.** The promise resolves when the first scene is in the world, and it rejects when that scene does not load. The next line can use the scene: `engine.scene.find('Boss')`.
 - **The game brings its own camera and light.** A game can change its scene, so read `scene.camera`, `scene.sun`, `scene.sky` and `scene.effects` where you use them, and keep none of them in a variable.
 - **After `engine.run()`, `await engine.whenReady()` waits for the first picture of the game**: its world, its menu, or a loading screen of its own over the next scene. Take a cover off the canvas then, as in the example below. A later call waits until the whole picture is complete, as on each page.
 - **Before `engine.run()` the game does not play yet.** `whenReady` then says that the first scene is loaded and its programs are ready: the next picture shows it whole. A first scene that only loads the next one has nothing to show, so call `run` first.
-- **The export and this library are of one release.** The code `'VersionMismatch'` says that they are not. Export the game again after each update of the package.
+- **The engine of the game must answer the calls of this library.** The code `'VersionMismatch'` says that it does not, and the message says what helps: export the game again, or install the package that fits. After an update of the package, open the game once.
 - **No 'ß' in a path yet.** On Windows, a project or a file with 'ß' in its path does not load yet in the editor. Write 'ss' in the name of the file or the folder.
+- **A prefab instance that changes only its mesh can be missing.** When the new mesh has vertex colors or a second set of texture coordinates, and no other object draws such a mesh with the material of the prefab, the export has no shader program for it. In the editor, select the folder of that material, set **Ship in builds** to **Always**, and export the game again.
 - **C++ comes along, C# does not.** A web game runs the scenes, the engine's systems and the C++ of the project. It runs no C# and plays no video; the export names what it leaves out.
 - **The sound of the game runs with its frames.** It is silent until `engine.run()`. `engine.stop()` holds each sound, and `engine.run()` lets it go on at the same place. A browser plays no sound before the first click, touch, or key press of the visitor: start a game whose first sound matters with a button.
 - **For a canvas that fills the page, set `ownsPage: true`.** The game then takes the wheel, Tab, and the keys that scroll a page: the space bar, the arrow keys, Page Up, Page Down, Home and End. A field of your page in which a person types keeps its keys, and the game does not hear them. The shortcuts of the browser stay with the browser.

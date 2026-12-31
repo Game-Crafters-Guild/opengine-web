@@ -3,27 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>@game-crafters-guild/openengine-web examples</title>
+<title>OpenEngine for the web: examples</title>
 <style>
-html, body { margin: 0; background: #111; color: #eee; font: 15px/1.5 system-ui, sans-serif; }
-main { max-width: 760px; margin: 48px auto; padding: 0 24px; }
-a { color: #8cf; }
-li { margin: 12px 0; }
-.meta { color: #999; }
+  body { margin: 0; background: #14171a; color: #f3efe6; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 1200px; margin: 0 auto; padding: 40px 20px }
+  h1 { margin: 0 0 8px; font-size: 32px } h2 { margin: 10px 14px 0; font-size: 18px } p { max-width: 70ch; color: #cfcac0 }
+  a { color: #ffb45c } code { color: #ffd9a3 }
+  ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; margin: 28px 0; padding: 0; list-style: none }
+  li a { display: block; height: 100%; overflow: hidden; border-radius: 12px; background: #22272c; color: inherit; text-decoration: none }
+  li a:hover, li a:focus-visible { outline: 2px solid #ffb45c }
+  img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #2d3338 } li p { margin: 2px 14px 14px; font-size: 14px }
 </style>
 </head>
 <body>
 <main>
-<h1>@game-crafters-guild/openengine-web examples</h1>
-<p>A WebGPU renderer and an entity-component world behind a small JavaScript API. Each example is one page: its engine calls in <code>main.js</code>, fewer than 60 lines, and its controls in a script beside it. They need a browser with WebGPU: current Chrome or Edge.</p>
+<h1>OpenEngine for the web</h1>
+<p>A 3D engine for a web page: <code>npm install @game-crafters-guild/openengine-web</code>, or no install at all. Each page below is one HTML file with a button that copies it: save it, open it from your disk, and change it. Only the model viewer is a folder, with fewer than 60 lines of engine calls in its <code>main.js</code>. They need a browser with WebGPU, such as a current Chrome or Edge.</p>
 <ul>
-<li><a href="package/examples/model-viewer/index.html">Model viewer</a>: pick a sample model or open your own .glb, orbit it, set the time of day and the exposure, stand it on a floor, stop or start the turntable, play a model's animation clips at the speed you set, show the frame rate, and copy one HTML file that shows a model of yours in the same light. It opens on an animated fox.
-<span class="meta">Models: Khronos glTF Sample Assets, CC0 1.0, CC BY 4.0 and CC BY-NC 4.0 (non-commercial). Early access (alpha).</span></li>
-<li><a href="package/examples/instancing/index.html">Instancing</a>: one model drawn up to 100,000 times on a spiral, every copy an entity; set the count with a slider and show the frame rate.
-<span class="meta">Model: Avocado, Khronos glTF Sample Assets, CC0 1.0. Early access (alpha).</span></li>
+<li><a href="package/examples/model-viewer/index.html"><img src="demos/model-viewer.webp" alt=""><h2>Model viewer</h2><p>Your own .glb or a sample, in the light of each hour</p></a></li>
+<li><a href="demos/light-and-sky.html"><img src="demos/light-and-sky.webp" alt="" loading="lazy"><h2>Light and sky</h2><p>A sundial with the hour, the day and the clouds</p></a></li>
+<li><a href="demos/terrain.html"><img src="demos/terrain.webp" alt="" loading="lazy"><h2>Terrain</h2><p>A walk through grass and trees, on land that you choose</p></a></li>
+<li><a href="demos/sea.html"><img src="demos/sea.webp" alt="" loading="lazy"><h2>The sea</h2><p>Waves, an island, and the view from below</p></a></li>
+<li><a href="demos/effects.html"><img src="demos/effects.webp" alt="" loading="lazy"><h2>Effects</h2><p>Effects of the picture, each with its line of code</p></a></li>
+<li><a href="demos/materials.html"><img src="demos/materials.webp" alt="" loading="lazy"><h2>Materials</h2><p>Gold, clay and glass, and two models with layers of their own</p></a></li>
+<li><a href="demos/lamps-and-shadows.html"><img src="demos/lamps-and-shadows.webp" alt="" loading="lazy"><h2>Lamps and shadows</h2><p>A lamp that swings at night, in lumens and kelvin</p></a></li>
+<li><a href="demos/animation.html"><img src="demos/animation.webp" alt="" loading="lazy"><h2>Animation</h2><p>A fox that changes from a walk to a run, with a hat</p></a></li>
+<li><a href="demos/pick-and-move.html"><img src="demos/pick-and-move.webp" alt="" loading="lazy"><h2>Pick and move</h2><p>Blocks to click, drag, color and take away</p></a></li>
+<li><a href="demos/sound.html"><img src="demos/sound.webp" alt="" loading="lazy"><h2>Sound</h2><p>A bell that you hear from its place</p></a></li>
+<li><a href="demos/drive.html"><img src="demos/drive.webp" alt="" loading="lazy"><h2>Drive</h2><p>A truck with the keys, a stick or a finger</p></a></li>
+<li><a href="demos/many-copies.html"><img src="demos/many-copies.webp" alt="" loading="lazy"><h2>Many copies</h2><p>One model up to 100,000 times, and each copy moves</p></a></li>
+<li><a href="demos/game.html"><img src="demos/game.webp" alt="" loading="lazy"><h2>A small game</h2><p>Ten golden balls to find in a minute</p></a></li>
 </ul>
-<p class="meta">The pages share their status, download bar, frame-rate and framing code in <code>examples/shared/</code>.</p>
-<p class="meta">Every asset's source and license is listed in <a href="package/examples/ASSET_PROVENANCE.md">ASSET_PROVENANCE.md</a>. The pages load <code>coi-serviceworker.js</code> to run the threaded build on hosts that cannot send isolation headers.</p>
+<p><a href="package/examples/ASSET_PROVENANCE.md">Every model, with its source and its license</a>. Early access (alpha).</p>
 </main>
 </body>
 </html>

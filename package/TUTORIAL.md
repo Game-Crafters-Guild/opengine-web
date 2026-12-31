@@ -2,7 +2,7 @@
 
 From an empty folder to a small scene in ten steps: a floor, a pedestal with a metal bottle on it, the light of a late afternoon, a colored lamp, and a click that changes a color. It is one HTML file. You need a text editor, Chrome or Edge on a computer with a GPU, and the internet: the engine and the bottle come from there.
 
-After each step, save the file and reload the page. Each step says what you must see. When you see something else, open the browser's console (F12): the engine writes there what is wrong and how to repair it.
+After each step, save the file and reload the page. Each step says what you must see. When a line fails, the page shows the text of the error in place of the picture, and the browser's console (F12) has it with the number of the line. When the picture is only another one, look there too: the engine writes there what is wrong and how to repair it.
 
 The finished page is `examples/first-scene.html` in the package.
 
@@ -20,7 +20,7 @@ Make a folder with one file, `index.html`, and open it in the browser. A double 
 <canvas></canvas>
 <script type="module">
   try {
-    const { Engine, Light, OrbitControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.1-alpha.1/openengine.mjs');
+    const { Engine, Light, OrbitControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs');
     const canvas = document.querySelector('canvas');
     const engine = await Engine.create({ canvas });
     const scene = engine.scene;
@@ -28,13 +28,14 @@ Make a folder with one file, `index.html`, and open it in the browser. A double 
 
     // Your next lines go above this one.
   } catch (error) {
+    console.error(error);   // with the number of the line
     document.body.textContent = error.message;   // a start that fails says why on the page
   }
 </script>
 </html>
 ```
 
-**You must see:** a sky with clouds down to the horizon. The first visit downloads 9 MB and then starts the engine, so the page stays white for up to 3 seconds with a connection of 100 Mbit/s and an NVIDIA GeForce RTX 5080. A later visit has no download, and the start still takes about half a second on the same computer.
+**You must see:** a sky with clouds down to the horizon. The first visit downloads 8.8 MB and then starts the engine, so the page stays white for up to 3 seconds with a connection of 100 Mbit/s and an NVIDIA GeForce RTX 5080. A later visit has no download, and the start still takes about half a second on the same computer. Both times are measured with 2026.12.1-alpha.1.
 
 `Engine.create` makes a world with a sun, a sky and a camera, which stands 5 m before the middle of the world. `engine.run()` draws it from then on. Put the lines of each step below above the comment "Your next lines go above this one", in the order of the steps.
 
@@ -52,7 +53,7 @@ Each thing in the scene is an entity. This one draws a plane that the engine has
 
 ```js
 const controls = new OrbitControls(scene.camera);
-controls.minElevation = 2;   // degrees above the floor: the camera never goes below it
+controls.minElevation = 2;   // degrees: a turn never goes below the floor
 ```
 
 **You must see:** the camera looks down a little now, at the middle of the floor. A drag with the left mouse button takes you around it, a drag with the right button moves it, and the wheel goes nearer and farther.
@@ -61,7 +62,7 @@ controls.minElevation = 2;   // degrees above the floor: the camera never goes b
 
 ```js
 const stone = scene.createMaterial({ baseColor: 'tan', roughness: 0.9 });
-scene.create({ name: 'Pedestal', mesh: 'Cube', material: stone, position: [0, 0.5, 0] });
+const pedestal = scene.create({ name: 'Pedestal', mesh: 'Cube', material: stone, position: [0, 0.5, 0] });
 ```
 
 **You must see:** a tan block in the middle of the floor, with a shadow on one side.
@@ -124,13 +125,13 @@ The engine calls the function before each frame. `dt` is the time since the last
 ```js
 canvas.addEventListener('click', (event) => {
     const hit = scene.pick(event);   // what the picture shows there; null for the sky
-    if (hit?.entity.name === 'Pedestal') stone.set({ baseColor: `hsl(${Math.round(360 * Math.random())} 50% 50%)` });
+    if (hit?.root === pedestal) stone.set({ baseColor: `hsl(${Math.round(360 * Math.random())} 50% 50%)` });
 });
 ```
 
 **You must see:** each click on the pedestal gives it another color, and a click beside it does nothing. A drag still turns the camera and changes no color.
 
-A click is the browser's own event. For the keys and the mouse in each frame there is `engine.input`: [The keys and the mouse](README.md#the-keys-and-the-mouse). A material changes on each mesh that has it. `scene.pick` says which entity is under a point of the canvas, and where.
+A click is the browser's own event. For the keys and the mouse in each frame there is `engine.input`: [The keys and the mouse](README.md#the-keys-and-the-mouse). A material changes on each mesh that has it. `scene.pick` says which entity is under a point of the canvas, and where. `hit.root` is the object that your own line made: `hit?.root === bottle` is a click on the bottle.
 
 ## Show it to somebody
 

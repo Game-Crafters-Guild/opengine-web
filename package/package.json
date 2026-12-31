@@ -1,6 +1,6 @@
 {
   "name": "@game-crafters-guild/openengine-web",
-  "version": "2026.12.1-alpha.1",
+  "version": "2026.12.30-alpha.2",
   "description": "The engine on a web page: a WebGPU renderer and an ECS behind a small TypeScript API.",
   "keywords": [
     "webgpu",
@@ -40,18 +40,18 @@
     "generated/wrong-names.d.ts",
     "jsdelivr.js",
     "llms.txt",
-    "openengine-core.mt.89c38401ad.wasm",
-    "openengine-core.mt.a7b7d40516.js",
-    "openengine-core.pack.06ce00930a.wasm",
-    "openengine-core.st.13e385ca86.js",
-    "openengine-core.st.54be7978c2.wasm",
-    "openengine-layers.pack.8ba8a3f361.wasm",
-    "openengine-lens-dirt.pack.92d6c181e2.wasm",
+    "openengine-core.mt.9103d83826.wasm",
+    "openengine-core.mt.a69836271f.js",
+    "openengine-core.pack.3321bbc028.wasm",
+    "openengine-core.st.5c2e29a491.js",
+    "openengine-core.st.793373e337.wasm",
+    "openengine-layers.pack.a348c28f4b.wasm",
+    "openengine-lens-dirt.pack.6f6a8a1c9b.wasm",
     "openengine-mixer.0929ad92c1.wasm",
     "openengine-mixer.67fcc449ec.js",
-    "openengine-moon.pack.ad071b0fe3.wasm",
-    "openengine-sea.pack.88a15f5e99.wasm",
-    "openengine-terrain.pack.f313b62788.wasm",
+    "openengine-moon.pack.bcc925b9e5.wasm",
+    "openengine-sea.pack.d0e085a4ab.wasm",
+    "openengine-terrain.pack.d0fdceeab0.wasm",
     "openengine.d.ts",
     "openengine.mjs",
     "examples/"
@@ -65,6 +65,5 @@
   },
   "publishConfig": {
     "tag": "alpha"
-  },
-  "private": true
+  }
 }

@@ -688,9 +688,12 @@ export interface Scene {
      * programs too, and it does so before `engine.run()` as well. `engine.whenReady()` says when the whole picture is
      * complete. Each call places another copy of the model, and while the scene has one, no call fetches the URL again.
      *
-     * The URL is relative to the page and ends in the name of a file with its extension (`robot.glb`). A `.gltf` must
-     * hold its buffers and pictures itself. A host of another origin must allow the read (CORS). A file that the user
-     * opened has its name after a `#`: `URL.createObjectURL(file) + "#" + file.name`.
+     * The URL is relative to the page and ends in the name of a file with its extension (`robot.glb`). A `.gltf` loads
+     * with the `.bin` file and the pictures that it names, by their addresses from the one that you give. It rejects
+     * without a `.bin` file and shows without a picture that did not come, which a warning in the console names. A model
+     * gets files from its own site only. A host of another origin must allow the read (CORS). A file that the user opened
+     * has its name after a `#`: `URL.createObjectURL(file) + "#" + file.name`. It has no folder, so a `.gltf` must hold
+     * its buffers and pictures itself then.
      */
     load(url: string | URL, options?: LoadOptions): Promise<Model>;
     /**
@@ -1019,8 +1022,9 @@ export interface EngineOptions {
      * as it sizes an image: with CSS, and with its `width` and `height` attributes where no CSS
      * does, so `max-width: 100%; height: auto` keeps the shape that the attributes give. The
      * engine tracks that size, and the drawing buffer is that size times devicePixelRatio, lowered
-     * to fit `maxDrawingBufferPixels`. While the canvas has no size (`display: none`, or not in the
-     * document) the frames stop; they go on when it has one.
+     * to fit `maxDrawingBufferPixels`. A new size comes with a frame, so it can wait for `engine.run()`.
+     * While the canvas has no size (`display: none`, or not in the document) the frames stop; they go
+     * on when it has one.
      */
     canvas: HTMLCanvasElement;
     /**
@@ -1030,8 +1034,9 @@ export interface EngineOptions {
      * `engine.scene.find('Boss')` works on the next line, and rejects when that scene does not load. A game can change
      * its scene: read `scene.camera`, `scene.sun`, `scene.sky` and `scene.effects` where you use them.
      *
-     * The game and this library must be of one release; the code `'VersionMismatch'` says that they are not. A site that
-     * was just updated can give it to a visitor for a moment: "This game was updated. Load the page again."
+     * The engine of the game must answer the calls of this library. The code `'VersionMismatch'` says that it does not, and
+     * the message says what helps. A site that was just updated can give it to a visitor for a moment: "This game was
+     * updated. Load the page again."
      */
     project?: string | URL;
     /**
@@ -1113,7 +1118,8 @@ export interface EngineOptions {
  * it compresses counts its compressed size), otherwise the file's decompressed bytes.
  * `loaded / total` is the fraction done either way; show it as a percentage, since the bytes
  * are not always the network's. `total` is 0 while the size is unknown: a compressed model,
- * whose decompressed size the library cannot know beforehand, has none until it has arrived.
+ * whose decompressed size the library cannot know beforehand, has none until it has arrived,
+ * and a `.gltf` has none until the server has answered for each file that it names.
  * `loaded` never decreases, and the last report has `loaded` equal to `total`.
  */
 export interface LoadProgress {
@@ -1252,7 +1258,8 @@ export interface Engine {
      * Calls `callback` once per frame, before the controls of the camera and the engine's systems run. Both times are in seconds,
      * and 0 in the first frame after a stop. `dt` is the step for what the page moves: at most 0.25, so nothing jumps after a
      * slow frame or in a hidden tab. `realDt` is the time that passed, for a clock. An error that `callback` throws goes to
-     * the console, and the frames go on. Returns a function that unsubscribes.
+     * the console once, also when each frame throws it, and the frames go on: `describe()` says how often it came. Returns a
+     * function that unsubscribes.
      */
     onFrame(callback: (dt: number, realDt: number) => void): () => void;
     /**
@@ -1264,7 +1271,7 @@ export interface Engine {
     onBeforeRender(callback: (dt: number, realDt: number) => void): () => void;
     /**
      * Resolves when the picture is complete: nothing that the page set or asked for still loads, compiles or uploads, and
-     * the frame shows it. It is the moment to take a cover off the canvas:
+     * the frame shows it, a new hour with its light on the objects. It is the moment to take a cover off the canvas:
      *
      *     await engine.scene.load('robot.glb');
      *     engine.run();
@@ -1287,10 +1294,8 @@ export interface Engine {
      *     await engine.whenReady();
      *     cover.remove();
      *
-     * Each call waits anew, so a page can use it again after a change of the scene. It does not wait for the light of a new
-     * hour: after a jump of `scene.sky.timeOfDay` the objects keep the old light for some frames. When nothing of the
-     * picture moves for 60 seconds, it resolves as well and a warning in the console names what is still open. Rejects when
-     * the engine ends or fails.
+     * Each call waits anew, so a page can use it again after a change of the scene. When nothing of the picture moves for 60
+     * seconds, it resolves as well and a warning in the console names what is still open. Rejects when the engine ends or fails.
      */
     whenReady(): Promise<void>;
     /**
@@ -1302,8 +1307,8 @@ export interface Engine {
      *
      * It is the first frame that shows all that the page set before the call: a new background or a new material can need a
      * program first, and a model or a `baseColorTexture` can still be on its way. So it takes some frames, and what moves
-     * goes on in them. Only the light of a new hour and the fine shape of new land can be missing. Let the engine run
-     * for ten seconds between a jump of `scene.sky.timeOfDay` and the call, so that the camera has adapted to it too.
+     * goes on in them. Directly after a jump of `scene.sky.timeOfDay` from day to night the picture is too dark: let the
+     * engine run for ten seconds before the call, so that the camera has adapted.
      * Directly after `scene.createTerrain` and a move of the camera, make the picture twice and use the second one: the
      * first can show the land with coarse triangles. A browser that cannot write `type` writes a PNG, and
      * `picture.type` says so. Rejects with the code `CallOrder` when no frame comes: the engine does not run, or the
@@ -1329,7 +1334,10 @@ export interface Engine {
      * It is for looking, and not for each frame. The words can change in each release: a page that needs a value reads
      * `entity.bounds`, `scene.project` or `error.code`. It says where an object stands in the picture from the first frame
      * on. An exposure that the page set gets its distance from what the sun and the sky ask for, and the line that follows
-     * them; a night can be dark on purpose. In the errors are those of the library's calls that end later, such as
+     * them; a night can be dark on purpose. The light is that of the picture: after a change write `await engine.whenReady()`
+     * first, or the text says that the light is not measured yet.
+     *
+     * In the errors are those of the library's calls that end later, such as
      * `scene.load`, also when the page caught them, and each error that the page did not catch. An error that the page
      * caught around a call that answers at once is not in it, and neither is one from before the engine. Throws inside
      * `query.forEachChunk` and after `dispose()`.
@@ -1573,7 +1581,8 @@ export declare class FollowControls {
  * - `'Destroyed'`: the entity is gone. `'Disposed'`: the page ended the engine or the material with `dispose()`.
  * - `'Aborted'`: the page aborted the `signal` of the call, or the one of `Engine.create`, which ends the start and later
  *   the engine. The error's `name` is `'AbortError'`, as the browser's own aborted calls have it.
- * - `'VersionMismatch'`: the library and the engine module, or the exported game, are from different releases.
+ * - `'VersionMismatch'`: the library and the engine module are from different releases, or the engine of the exported game
+ *   does not answer the calls of this library.
  * - `'Engine'`: each other failure inside the engine.
  */
 export type OpenEngineErrorCode =
