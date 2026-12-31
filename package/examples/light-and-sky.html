@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light and sky</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #0e1218; color: #f4f1ea; font: 15px/1.4 system-ui, sans-serif }
+  canvas { display: block; width: 100vw; height: 100dvh }
+  #cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #26303d, #0e1218 70%); transition: opacity 0.8s }
+  #cover p { margin: 0; max-width: 34em } #cover progress { width: 220px; height: 4px; accent-color: #ffb861 }
+  #cover.gone { opacity: 0; pointer-events: none } #cover.error progress { display: none }
+  form { position: fixed; left: 16px; bottom: 16px; box-sizing: border-box; width: 330px; max-height: calc(100dvh - 32px); overflow: auto; padding: 14px 18px;
+    border: 1px solid #ffffff1f; border-radius: 16px; background: #0e1218a6; backdrop-filter: blur(14px); accent-color: #ffb861 }
+  summary { min-height: 36px; line-height: 36px; cursor: pointer } h1 { display: inline; font-size: 18px; font-weight: 600 }
+  form [name=copy] { position: absolute; top: 14px; right: 18px }
+  form p { margin: 2px 0 6px; color: #cfcac0 } fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } fieldset:disabled, button[disabled] { opacity: 0.5 }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px } output { margin-left: auto; font-variant-numeric: tabular-nums }
+  input[type=range] { width: 150px } input[type=checkbox] { width: 20px; height: 20px }
+  select, button { min-height: 36px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 9px; background: #ffffff14; color: inherit; font: inherit }
+  option { color: black } textarea { box-sizing: border-box; width: 100%; height: 90px }
+  @media (max-width: 600px) { form { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 33dvh; padding: 8px 14px } form [name=copy] { top: 8px; right: 14px } }
+</style>
+<canvas></canvas>
+<div id="cover"><p>Loading the engine</p><progress></progress></div>
+<form><details open>
+  <summary><h1>Light and sky</h1></summary>
+  <button type="button" name="copy" disabled>Copy this page</button>
+  <p>A sundial: the shadow of the rod points to the golden stone, the one of this hour.</p>
+  <textarea name="source" readonly hidden></textarea>
+  <fieldset disabled>
+    <label>Hour <output name="clock"></output> <input type="range" name="hour" min="5" max="22" step="0.05" value="18.9"></label>
+    <label>Day <output name="date"></output> <input type="range" name="day" min="1" max="365" value="172"></label>
+    <label>Clouds <select name="clouds"><option value="FairWeatherCumulus">Fair weather<option value="CirrusVeil">High veil<option value="BrokenCeiling">Broken ceiling<option value="Thunderhead">Thunderstorm<option value="">None</select></label>
+    <label>Let the day run <input type="checkbox" name="run"></label>
+  </fieldset>
+</details></form>
+<script>
+  // The frame of the demo: the cover, what goes wrong, and the button. A page of your own does not need it.
+  const form = document.querySelector('form'), cover = document.querySelector('#cover');
+  const say = (text, state = '') => {
+    cover.firstElementChild.textContent = text;
+    cover.className = state;   // 'gone' shows the picture
+    form.querySelector('fieldset').disabled = state !== 'gone';
+  };
+  const onProgress = ({ loaded, total }) => {
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
+    say('Starting the engine');
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
+  };
+  const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
+  const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
+  addEventListener('unhandledrejection', ({ reason }) => onFailure(reason));
+  addEventListener('error', ({ error, target }) => {   // the page's script ended, or the package did not load
+    if (error || target !== window) onFailure(error ?? new Error('The package did not load. Is there a network?'));
+  }, true);
+  let page;
+  fetch(location.href).then((answer) => answer.text()).then((text) => { page = text; form.copy.disabled = false; },
+    () => { form.copy.title = 'This page is a file on your disk already'; });
+  form.copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(page);
+      form.copy.textContent = 'Copied';
+    } catch {   // the browser refuses the clipboard: a copy by hand
+      form.source.value = page;
+      form.source.hidden = false;
+      form.source.select();
+    }
+  };
+</script>
+<script type="module">
+  import { Camera, Engine, OrbitControls, VolumetricClouds } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.31-alpha.1/openengine.mjs';
+
+  const engine = await Engine.create({ canvas: document.querySelector('canvas'), onProgress, onError });
+  const { scene } = engine;
+  globalThis.engine = engine;   // for the console: engine.describe() says what the page shows
+
+  await scene.createTerrain({ relief: 'Smooth', surface: 'Snow', seed: 4 });
+  const latitude = 50, radians = Math.PI / 180;
+  scene.sky.latitude = latitude;   // the sun follows the latitude, the day and the hour
+
+  // The rod points to the pole of the sky, so its shadow has the same place at the same hour in each season. North is -Z.
+  const gold = scene.createMaterial({ baseColor: [1, 0.68, 0.25], metallic: 1, roughness: 0.4 });
+  const stone = scene.createMaterial({ baseColor: '#d6cbbe', roughness: 0.9 });
+  scene.create({ name: 'Rod', mesh: 'Capsule', material: stone, rotation: [latitude - 90, 0, 0], scale: [0.3, 5, 0.3] });
+  const stones = new Map();
+  for (let hour = 5; hour <= 19; ++hour) {
+    const turn = 15 * (hour - 12) * radians;   // the sky turns by 15 degrees in an hour
+    const heading = Math.atan2(-Math.sin(latitude * radians) * Math.sin(turn), -Math.cos(turn));
+    const x = 6 * Math.sin(heading), z = 6 * Math.cos(heading);
+    stones.set(hour, scene.create({ name: `${hour}:00`, mesh: 'Sphere', material: stone, position: [x, scene.heightAt(x, z) + 0.15, z],
+      rotation: [0, 77 * hour, 0], scale: [0.9 + 0.2 * Math.sin(hour), 0.7 + 0.2 * Math.sin(5 * hour), 0.7] }));
+  }
+
+  const controls = new OrbitControls(scene.camera);
+  Object.assign(controls, { heading: 302, elevation: 14, distance: 16, minElevation: 2, maxDistance: 60 });
+  controls.target.set(-1.5, 0.8, 0.5);
+  // The camera measures the light and not the picture, so the snow is white, and it adapts fast when the hour jumps.
+  scene.camera.set(Camera, { fovY: 45, autoExposureMeter: 'Lights', autoExposureSpeedUp: 4 });
+  // An upright screen gets a wider lens and a look further down, with the scene above the panel.
+  const { fovY } = scene.camera.get(Camera), isUpright = innerHeight > innerWidth;
+  if (isUpright) { scene.camera.set(Camera, { fovY: 4 / 3 * fovY }); controls.elevation += fovY / 5; controls.target.y -= controls.distance * fovY / 315; }
+
+  const apply = () => {
+    const hour = form.hour.valueAsNumber, minutes = Math.round(60 * hour);
+    scene.sky.timeOfDay = hour;
+    scene.sky.dayOfYear = form.day.valueAsNumber;
+    form.clock.value = `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+    for (const [at, marker] of stones) marker.material = at === Math.round(hour) ? gold : stone;
+    form.date.value = new Date(2026, 0, form.day.valueAsNumber).toLocaleDateString('en', { day: 'numeric', month: 'short' });
+  };
+  form.clouds.onchange = () => scene.effects.set(VolumetricClouds, form.clouds.value ? { enabled: true, preset: form.clouds.value } : { enabled: false });
+  form.oninput = apply;
+  apply();
+  engine.onFrame((dt) => {
+    if (!form.run.checked) return;
+    form.hour.value = form.hour.valueAsNumber < 22 ? form.hour.valueAsNumber + dt : 5;   // an hour in each second
+    apply();
+  });
+
+  engine.run();
+  await engine.whenReady();
+  say('', 'gone');
+</script>
+</html>

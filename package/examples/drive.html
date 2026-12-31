@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drive a truck</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #0e1218; color: #f4f1ea; font: 15px/1.4 system-ui, sans-serif }
+  canvas { display: block; width: 100vw; height: 100dvh }
+  #cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #26303d, #0e1218 70%); transition: opacity 0.8s }
+  #cover p { margin: 0; max-width: 34em } #cover progress { width: 220px; height: 4px; accent-color: #ffb861 }
+  #cover.gone { opacity: 0; pointer-events: none } #cover.error progress { display: none }
+  form { position: fixed; left: 16px; bottom: 16px; box-sizing: border-box; width: 330px; max-height: calc(100dvh - 32px); overflow: auto; padding: 14px 18px;
+    border: 1px solid #ffffff1f; border-radius: 16px; background: #0e1218a6; backdrop-filter: blur(14px); accent-color: #ffb861 }
+  summary { min-height: 36px; line-height: 36px; cursor: pointer } h1 { display: inline; font-size: 18px; font-weight: 600 }
+  form [name=copy] { position: absolute; top: 14px; right: 18px }
+  form p { margin: 2px 0 6px; color: #cfcac0 } fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } fieldset:disabled, button[disabled] { opacity: 0.5 }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px } output { margin-left: auto; font-variant-numeric: tabular-nums }
+  input[type=range] { width: 150px } input[type=checkbox] { width: 20px; height: 20px }
+  select, button { min-height: 36px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 9px; background: #ffffff14; color: inherit; font: inherit }
+  option { color: black } textarea { box-sizing: border-box; width: 100%; height: 90px }
+  @media (max-width: 600px) { form { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 33dvh; padding: 8px 14px } form [name=copy] { top: 8px; right: 14px } }
+</style>
+<canvas></canvas>
+<div id="cover"><p>Loading the engine</p><progress></progress></div>
+<form><details open>
+  <summary><h1>Drive a truck</h1></summary>
+  <button type="button" name="copy" disabled>Copy this page</button>
+  <p>W, A, S and D drive, and so do the left stick of a gamepad and a finger or the mouse, held where the truck should go.</p>
+  <textarea name="source" readonly hidden></textarea>
+  <fieldset disabled>
+    <label>Speed <output name="speed"></output></label>
+    <label>Camera behind it <input type="range" name="distance" min="5" max="30" value="10"></label>
+    <label><button type="button" name="home">Back to the start</button></label>
+  </fieldset>
+  <p style="font-size: 12px"><a style="color: inherit" href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMilkTruck">Truck</a> © 2017 Cesium, <a style="color: inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> with trademark limits. The tree is from <a style="color: inherit" href="https://github.com/Game-Crafters-Guild/OpenEngine-Templates">the garden template</a>, MIT license</p>
+</details></form>
+<script>
+  // The frame of the demo: the cover, what goes wrong, and the button. A page of your own does not need it.
+  const form = document.querySelector('form'), cover = document.querySelector('#cover');
+  const say = (text, state = '') => {
+    cover.firstElementChild.textContent = text;
+    cover.className = state;   // 'gone' shows the picture
+    form.querySelector('fieldset').disabled = state !== 'gone';
+  };
+  const onProgress = ({ loaded, total }) => {
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
+    say('Starting the engine');
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
+  };
+  const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
+  const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
+  addEventListener('unhandledrejection', ({ reason }) => onFailure(reason));
+  addEventListener('error', ({ error, target }) => {   // the page's script ended, or the package did not load
+    if (error || target !== window) onFailure(error ?? new Error('The package did not load. Is there a network?'));
+  }, true);
+  let page;
+  fetch(location.href).then((answer) => answer.text()).then((text) => { page = text; form.copy.disabled = false; },
+    () => { form.copy.title = 'This page is a file on your disk already'; });
+  form.copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(page);
+      form.copy.textContent = 'Copied';
+    } catch {   // the browser refuses the clipboard: a copy by hand
+      form.source.value = page;
+      form.source.hidden = false;
+      form.source.select();
+    }
+  };
+</script>
+<script type="module">
+  import { Camera, Engine, FollowControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.31-alpha.1/openengine.mjs';
+
+  const canvas = document.querySelector('canvas');
+  const engine = await Engine.create({ canvas, onProgress, onError });
+  const { input, scene } = engine;
+  globalThis.engine = engine;   // for the console: engine.describe() says what the page shows
+
+  // The land first: everything else stands on it.
+  scene.sky.timeOfDay = 16.8;
+  await scene.createTerrain({ height: 45, seed: 5 });
+  const heightAt = (x, z) => scene.heightAt(x, z) ?? 0;
+  const tree = await scene.load('https://game-crafters-guild.github.io/opengine-web/models/GardenTree.glb', { onProgress });
+  tree.position = [9, heightAt(9, 26), 26];
+  for (let i = 1; i < 50; ++i) {
+    const distance = 24 + 26 * Math.sqrt(i), x = distance * Math.sin(2.4 * i), z = distance * Math.cos(2.4 * i);
+    tree.clone({ position: [x, heightAt(x, z), z], rotation: [0, 77 * i, 0], scale: 1 + 0.25 * Math.sin(7 * i) });
+  }
+
+  // The page moves the truck, an empty entity. The model hangs below it and looks along +Z.
+  const truck = scene.create({ name: 'Truck' });
+  const model = await scene.load('https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/2bac6f8c57bf471df0d2a1e8a8ec023c7801dddf/Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb', { onProgress });
+  model.parent = truck;
+
+  // What drives: the keys, else a stick, else a held finger or mouse button. x steers and y goes ahead.
+  const steering = () => {
+    const { x, y } = input.move;
+    if (x || y) return { x, y };
+    const [right = 0, back = 0] = navigator.getGamepads().find((pad) => pad?.connected)?.axes ?? [];
+    if (Math.hypot(right, back) > 0.15) return { x: right, y: -back };
+    if (!input.isMouseButtonDown('Left')) return { x: 0, y: 0 };
+    const place = input.mousePosition;   // the lowest quarter of the picture drives back
+    return { x: Math.max(-1, Math.min(1, 4 * place.x / canvas.clientWidth - 2)), y: place.y < 0.75 * canvas.clientHeight ? 1 : -1 };
+  };
+
+  let speed = 0;   // meters in each second
+  engine.onFrame((dt) => {
+    const { x, y } = steering(), { position, rotation } = truck, heading = rotation.y * Math.PI / 180;
+    speed += (18 * y - speed) * Math.min(1, dt);
+    const ahead = [Math.sin(heading), Math.cos(heading)], place = [position.x + speed * dt * ahead[0], position.z + speed * dt * ahead[1]];
+    // The land under the wheels tilts the truck: the slope ahead, and the slope to its right.
+    const slopeTo = (toX, toZ) => Math.atan((heightAt(place[0] + 1.5 * toX, place[1] + 1.5 * toZ) - heightAt(place[0] - 1.5 * toX, place[1] - 1.5 * toZ)) / 3) * 180 / Math.PI;
+    truck.position = [place[0], heightAt(place[0], place[1]), place[1]];
+    truck.rotation = [-slopeTo(ahead[0], ahead[1]), rotation.y + 6 * speed * x * dt, slopeTo(ahead[1], -ahead[0])];
+    form.speed.value = `${Math.round(3.6 * Math.abs(speed))} km/h`;
+    if (Math.abs(speed) > 0.2) model.animation.play('Wheels', { speed: Math.abs(speed) / 3 });
+    else model.animation.pause();
+  });
+
+  canvas.style.touchAction = 'none';   // a held finger drives and does not scroll the page
+  const follow = new FollowControls(scene.camera, truck, { distance: 10, height: 3.5 });
+  form.distance.oninput = () => Object.assign(follow, { distance: form.distance.valueAsNumber, height: 0.35 * form.distance.valueAsNumber });
+  form.home.onclick = () => { speed = 0; truck.position = [0, 0, 0]; truck.rotation = [0, 0, 0]; };
+  form.onchange = ({ target }) => target.blur();   // the keys go to the truck again
+  scene.camera.set(Camera, { fovY: innerHeight > innerWidth ? 65 : 50 });
+
+  engine.run();
+  await engine.whenReady();
+  say('', 'gone');
+</script>
+</html>

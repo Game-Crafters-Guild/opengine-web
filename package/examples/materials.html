@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Materials</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #0e1218; color: #f4f1ea; font: 15px/1.4 system-ui, sans-serif }
+  canvas { display: block; width: 100vw; height: 100dvh }
+  #cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #26303d, #0e1218 70%); transition: opacity 0.8s }
+  #cover p { margin: 0; max-width: 34em } #cover progress { width: 220px; height: 4px; accent-color: #ffb861 }
+  #cover.gone { opacity: 0; pointer-events: none } #cover.error progress { display: none }
+  form { position: fixed; left: 16px; bottom: 16px; box-sizing: border-box; width: 330px; max-height: calc(100dvh - 32px); overflow: auto; padding: 14px 18px;
+    border: 1px solid #ffffff1f; border-radius: 16px; background: #0e1218a6; backdrop-filter: blur(14px); accent-color: #ffb861 }
+  summary { min-height: 36px; line-height: 36px; cursor: pointer } h1 { display: inline; font-size: 18px; font-weight: 600 }
+  form [name=copy] { position: absolute; top: 14px; right: 18px }
+  form p { margin: 2px 0 6px; color: #cfcac0 } fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } fieldset:disabled, button[disabled] { opacity: 0.5 }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px } output { margin-left: auto; font-variant-numeric: tabular-nums }
+  input[type=range] { width: 150px } input[type=checkbox] { width: 20px; height: 20px }
+  select, button { min-height: 36px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 9px; background: #ffffff14; color: inherit; font: inherit }
+  option { color: black } textarea { box-sizing: border-box; width: 100%; height: 90px }
+  @media (max-width: 600px) { form { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 33dvh; padding: 8px 14px } form [name=copy] { top: 8px; right: 14px } }
+</style>
+<canvas></canvas>
+<div id="cover"><p>Loading the engine</p><progress></progress></div>
+<form><details open>
+  <summary><h1>Materials</h1></summary>
+  <button type="button" name="copy" disabled>Copy this page</button>
+  <p>Choose a ball and change it. The car paint and the sunglasses have the materials of their files.</p>
+  <textarea name="source" readonly hidden></textarea>
+  <fieldset disabled>
+    <label>Ball <select name="ball"></select></label>
+    <label>Color <input type="color" name="baseColor"></label>
+    <label>Metal <input type="range" name="metallic" min="0" max="1" step="0.01"></label>
+    <label>Roughness <input type="range" name="roughness" min="0" max="1" step="0.01"></label>
+    <label>Opacity <input type="range" name="opacity" min="0" max="1" step="0.01"></label>
+  </fieldset>
+  <p style="font-size: 12px"><a style="color: inherit" href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SunglassesKhronos">Sunglasses</a> © 2024 Darmstadt Graphics Group, by Eric Chadwick, <a style="color: inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. <a style="color: inherit" href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ClearCoatCarPaint">Car paint</a>, CC0 1.0</p>
+</details></form>
+<script>
+  // The frame of the demo: the cover, what goes wrong, and the button. A page of your own does not need it.
+  const form = document.querySelector('form'), cover = document.querySelector('#cover');
+  const say = (text, state = '') => {
+    cover.firstElementChild.textContent = text;
+    cover.className = state;   // 'gone' shows the picture
+    form.querySelector('fieldset').disabled = state !== 'gone';
+  };
+  const onProgress = ({ loaded, total }) => {
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
+    say('Starting the engine');
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
+  };
+  const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
+  const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
+  addEventListener('unhandledrejection', ({ reason }) => onFailure(reason));
+  addEventListener('error', ({ error, target }) => {   // the page's script ended, or the package did not load
+    if (error || target !== window) onFailure(error ?? new Error('The package did not load. Is there a network?'));
+  }, true);
+  let page;
+  fetch(location.href).then((answer) => answer.text()).then((text) => { page = text; form.copy.disabled = false; },
+    () => { form.copy.title = 'This page is a file on your disk already'; });
+  form.copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(page);
+      form.copy.textContent = 'Copied';
+    } catch {   // the browser refuses the clipboard: a copy by hand
+      form.source.value = page;
+      form.source.hidden = false;
+      form.source.select();
+    }
+  };
+</script>
+<script type="module">
+  import { Camera, Engine, OrbitControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.31-alpha.1/openengine.mjs';
+
+  const engine = await Engine.create({ canvas: document.querySelector('canvas'), onProgress, onError });
+  const { scene } = engine;
+  globalThis.engine = engine;   // for the console: engine.describe() says what the page shows
+
+  // Six balls on a floor of red earth. The sun of the late afternoon shines on their front.
+  scene.sky.timeOfDay = 16.4;
+  scene.sky.northHeading = 0;   // degrees: it turns the path of the sun
+  scene.create({ name: 'Floor', mesh: 'Plane', material: scene.createMaterial({ baseColor: '#6b3a1e', roughness: 0.5 }), scale: 4000 });
+  const looks = {
+    Gold: { baseColor: '#ffb347', metallic: 1, roughness: 0.25, opacity: 1 },
+    Mirror: { baseColor: '#e8e8ea', metallic: 1, roughness: 0.02, opacity: 1 },
+    Clay: { baseColor: '#c9b79c', metallic: 0, roughness: 0.95, opacity: 1 },
+    Porcelain: { baseColor: '#2f7f86', metallic: 0, roughness: 0.12, opacity: 1 },
+    Glass: { baseColor: '#9fd8ff', metallic: 0, roughness: 0.05, opacity: 0.35 },
+  };
+  const balls = Object.entries(looks).map(([name, look], i) => {
+    form.ball.add(new Option(name));
+    const material = scene.createMaterial(look), back = i > 2;   // three in front, the others behind their gaps
+    scene.create({ name, mesh: 'Sphere', material, position: [back ? 1.15 * i - 4.025 : 1.15 * i - 1.15, 0.5, back ? 1 : 0] });
+    return { look, material };
+  });
+
+  const models = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/2bac6f8c57bf471df0d2a1e8a8ec023c7801dddf/Models';
+  await Promise.all([
+    scene.load(`${models}/ClearCoatCarPaint/glTF-Binary/ClearCoatCarPaint.glb`, { position: [1.725, 0, 1], anchor: 'Bottom' }),
+    scene.load(`${models}/SunglassesKhronos/glTF-Binary/SunglassesKhronos.glb`, { position: [0, 0, -1.3], scale: 5, anchor: 'Bottom' })]);
+
+  // The sliders show the ball that the list names, and a change goes to its material.
+  const numbers = /** @type {const} */ (['metallic', 'roughness', 'opacity']);
+  const choose = () => {
+    const { look } = balls[form.ball.selectedIndex];
+    form.baseColor.value = look.baseColor;
+    for (const name of numbers) form[name].value = String(look[name]);
+  };
+  form.oninput = ({ target }) => {
+    if (target === form.ball) return choose();
+    const { look, material } = balls[form.ball.selectedIndex];
+    look.baseColor = form.baseColor.value;
+    for (const name of numbers) look[name] = form[name].valueAsNumber;
+    material.set(look);
+  };
+  choose();
+
+  const controls = new OrbitControls(scene.camera);
+  Object.assign(controls, { heading: 184, elevation: 10, distance: 6.2, minElevation: 1, maxDistance: 20 });
+  controls.target.set(-0.4, 0.65, 0);
+  scene.camera.set(Camera, { fovY: 38 });
+  // An upright screen gets a wider lens and a look further down, with the scene above the panel.
+  const { fovY } = scene.camera.get(Camera), isUpright = innerHeight > innerWidth;
+  if (isUpright) { scene.camera.set(Camera, { fovY: 4 / 3 * fovY }); controls.elevation += fovY / 5; controls.target.y -= controls.distance * fovY / 315; }
+
+  engine.run();
+  await engine.whenReady();
+  say('', 'gone');
+</script>
+</html>

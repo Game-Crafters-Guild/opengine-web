@@ -48,13 +48,10 @@
     form.querySelector('fieldset').disabled = state !== 'gone';
   };
   const onProgress = ({ loaded, total }) => {
-    const bar = cover.querySelector('progress');
-    if (loaded < total) {
-      bar.value = loaded / total;
-      return;
-    }
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
     say('Starting the engine');
-    bar.removeAttribute('value');   // nobody knows how long: the bar runs. The total of a compressed model is 0, too
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
   };
   const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
   const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
@@ -77,7 +74,7 @@
   };
 </script>
 <script type="module">
-  import { Camera, Engine, FlyControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs';
+  import { Camera, Engine, FlyControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.31-alpha.1/openengine.mjs';
 
   const engine = await Engine.create({ canvas: document.querySelector('canvas'), onProgress, onError });
   const { input, scene } = engine, { camera } = scene;
@@ -115,7 +112,8 @@
   // A drag looks around. On a phone a finger that holds the button walks ahead, and another one looks around.
   const look = new FlyControls(camera), button = document.querySelector('[name=walk]');
   look.speed = 0;
-  camera.rotation = [-3, innerHeight > innerWidth ? 4 : -4, 0];   // beside the panel, and above it on an upright screen
+  camera.position = [0, 1.7, -5];   // the first tree stands 22 meters ahead
+  camera.rotation = [-3, innerHeight > innerWidth ? 9 : -4, 0];   // beside the panel, and above it on an upright screen
   scene.camera.set(Camera, { fovY: 50, autoExposureMeter: 'Lights' });   // it measures the light, so snow is white
   let isHeld = false;
   for (const type of ['pointerdown', 'pointerup', 'pointercancel']) button.addEventListener(type, () => { isHeld = type === 'pointerdown'; });

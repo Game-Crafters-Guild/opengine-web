@@ -51,7 +51,7 @@ async function setStage(/** @type {'floor' | 'gi'} */ part, /** @type {boolean} 
     fitStage(stage, shape);
 }
 const view = () => ({ turn: model?.rotation.y ?? 0, heading: controls.heading, elevation: controls.elevation, zoom: shape ? controls.distance / fitted : 1, timeOfDay: scene.sky.timeOfDay, northHeading: scene.sky.northHeading, exposure: scene.camera.get(Camera)?.exposureCompensation ?? 0 });   // what the copied page shows
-const panel = controlPanel(document, { show, view, timeOfDay: scene.sky.timeOfDay, setTimeOfDay: (hours) => { scene.sky.timeOfDay = hours; }, exposure: 0, setExposure: (ev) => scene.camera.set(Camera, { exposureCompensation: ev }), setStage, play: (clip, speed) => model?.animation.play(clip, { speed }), pause: () => model?.animation.pause(), reframe: () => frame(true) });
+const panel = controlPanel(document, { show, view, timeOfDay: scene.sky.timeOfDay, setTimeOfDay: (hours) => { scene.sky.timeOfDay = hours; }, exposure: 0, setExposure: (ev) => scene.camera.set(Camera, { exposureCompensation: ev }), setStage, play: (clip, speed) => model?.animation.play(clip, { speed }), pause: () => model?.animation.pause(), reframe: () => frame(true), whenReady: () => engine.whenReady() });
 engine.onFrame((dt, realDt) => {
     if (panel.turning() && model && shape) turnAbout(model, shape, 10 * dt);
     panel.frame(realDt);

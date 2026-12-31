@@ -602,6 +602,9 @@ function checkSignal(signal, what) {
     `${what} takes an AbortSignal: pass controller.signal of an AbortController; got ${String(signal)}.`
   );
 }
+function isPromise(value) {
+  return typeof value === "object" && value !== null && "then" in value && typeof value.then === "function";
+}
 function checkCallback(value, what, example) {
   if (value !== void 0 && typeof value !== "function") throw invalidValue(what, `a function, such as ${example}`, value);
 }
@@ -700,6 +703,13 @@ function readColor(value, what, out) {
   }
   for (let i = 0; i < 3; ++i) out[i] = linear[i];
   out[3] = linear.length === 4 ? linear[3] : 1;
+}
+function readUnitColor(value, what, out) {
+  readColor(value, what, out);
+  for (let i = 0; i < 4; ++i) {
+    if (out[i] >= 0 && out[i] <= 1) continue;
+    throw invalidValue(what, "a color with each channel from 0 to 1; numbers to 255 go into a CSS color, such as 'rgb(30 30 40)'", value);
+  }
 }
 
 // src/closed-names.ts
@@ -1112,9 +1122,12 @@ function decodeField(field, view, offset) {
 function isPoint(field) {
   return field.count === 3 && !field.isColor && (field.kind === "Float" || field.kind === "Double");
 }
+function readLightColor(value, what, out) {
+  (value instanceof ReadonlyColor ? readColor : readUnitColor)(value, what, out);
+}
 function arrayElements(field, value) {
   if (field.isColor) {
-    readColor(value, nameOf(field), g_Numbers);
+    (field.isLightColor ? readLightColor : readColor)(value, nameOf(field), g_Numbers);
     if (field.count === 3 && g_Numbers[3] !== 1) throw invalidValue2(field, value, "a color without an alpha");
     return g_Numbers;
   }
@@ -1245,8 +1258,7 @@ var QueryImpl = class {
         const buffer = abi.HEAPU8.buffer;
         place2.addresses = Array.from(new Uint32Array(buffer, addresses, n + 1));
         place2.count = new Uint32Array(buffer, count2, 1)[0];
-        const answer = visit(chunk);
-        if (typeof answer?.then === "function") {
+        if (isPromise(visit(chunk))) {
           throw new OpenEngineError(
             "InvalidArgument",
             "query.forEachChunk does not wait for a promise, and the callback returned one (an async function does). Read what you need before the first await."
@@ -1378,39 +1390,60 @@ closeNames(ChunkImpl, {
 });
 
 // src/fog-color.ts
-var kFog = "HeightFogEffect";
-var kAdvice = "The haze has the color of the sky. For a color of its own, write { colorMode: 'FixedColor', emissive: [9, 9, 9] }, a gray for the late afternoon: the color is light, so noon takes more and the night far less.";
+var kFogColorAdvice = "The haze has the color of the sky. For a color of its own, write { colorMode: 'FixedColor', emissive: [9, 9, 9] }, a gray for the late afternoon: the color is light, so noon takes more and the night far less.";
 var kNamesOfAColor = /* @__PURE__ */ new Set(["color", "fogColor", "albedo", "tint"]);
 function fogColorAdvice(component, jsName) {
-  return component === kFog && kNamesOfAColor.has(jsName) ? kAdvice : null;
+  return component === "HeightFogEffect" && kNamesOfAColor.has(jsName) ? kFogColorAdvice : null;
 }
-var readColor2 = (entity) => String([...entity.readField(entity.component(kFog), "emissive")]);
-var FogColorCheck = class {
+
+// src/switched-fields.ts
+var kSwitches = /* @__PURE__ */ new Map([
+  ["HeightFogEffect.emissive", { by: "colorMode", words: ["FixedColor"], advice: kFogColorAdvice }],
+  ["Camera.exposure", {
+    by: "exposureControl",
+    words: ["Fixed"],
+    advice: "Write exposureCompensation, in stops, which counts in every mode, or both: { exposureControl: 'Fixed', exposure: 1 }."
+  }],
+  ["Camera.shutterTime", { by: "exposureControl", words: ["Physical"], advice: "Write both: { exposureControl: 'Physical', shutterTime: 0.01 }." }],
+  ["Camera.iso", { by: "exposureControl", words: ["Physical"], advice: "Write both: { exposureControl: 'Physical', iso: 100 }." }],
+  ["Camera.manualExposureEV", { by: "exposureControl", words: ["Manual"], advice: "Write both: { exposureControl: 'Manual', manualExposureEV: 15 }." }],
+  // The engine's own mode is MSAA.
+  ["Camera.msaaSamples", { by: "antiAliasing", words: ["MSAA", "Default"], advice: "Write both: { antiAliasing: 'MSAA', msaaSamples: 4 }." }]
+]);
+function switchOf(component, jsName) {
+  return kSwitches.get(`${component}.${jsName}`) ?? null;
+}
+var isOn = (entity, field, { by, words }) => words.includes(entity.readField(entity.component(field.component), by));
+function valueText(entity, field) {
+  const value = entity.readField(entity.component(field.component), field.jsName);
+  return typeof value === "number" ? String(value) : String([...value]);
+}
+var SwitchedFieldCheck = class {
   m_Owner;
-  m_HasAsked = false;
+  /** The fields that the console has a line for, and those that wait for the next frame. */
+  m_Asked = /* @__PURE__ */ new Set();
   constructor(owner) {
     this.m_Owner = owner;
   }
-  /** The color of the haze before the page writes `field` of a component of `entity`; null for each other field, and without a haze. */
-  colorBefore(entity, field) {
-    const isAsked = field.component === kFog && field.jsName === "emissive" && !this.m_HasAsked;
-    return isAsked && entity.hasInfo(entity.component(kFog)) ? readColor2(entity) : null;
+  /** What `field` of `entity` has before the page writes it; null when there is nothing to ask. */
+  valueBefore(entity, field) {
+    const { switchedBy } = field;
+    if (!switchedBy || this.m_Asked.has(field) || !entity.hasInfo(entity.component(field.component)) || isOn(entity, field, switchedBy)) return null;
+    return valueText(entity, field);
   }
-  /** The page wrote the field of `colorBefore`. The color that was there asks nothing: `{ ...view, maxDistance: 80 }` writes it too. */
-  wasWritten(entity, before) {
-    if (before === null || before === readColor2(entity)) return;
-    this.m_HasAsked = true;
+  /** The page wrote the field of `valueBefore`. The value that was there asks nothing: `{ ...view, maxDistance: 80 }` writes it too. */
+  wasWritten(entity, field, before) {
+    if (before === null || before === valueText(entity, field)) return;
+    this.m_Asked.add(field);
     const end = this.m_Owner.onControlFrame(() => {
       end();
-      this.m_HasAsked = this.warn(entity);
+      if (!this.warn(entity, field, field.switchedBy)) this.m_Asked.delete(field);
     });
   }
-  /** Returns whether the haze of `entity` hides its own color. */
-  warn(entity) {
-    if (entity.destroyed) return false;
-    const fog = entity.component(kFog);
-    if (!entity.hasInfo(fog) || entity.readField(fog, "colorMode") === "FixedColor") return false;
-    this.m_Owner.logWarning(`${kFog}.emissive changes nothing now. ${kAdvice}`);
+  /** Returns whether the field still counts for nothing. */
+  warn(entity, field, fieldSwitch) {
+    if (entity.destroyed || !entity.hasInfo(entity.component(field.component)) || isOn(entity, field, fieldSwitch)) return false;
+    this.m_Owner.logWarning(`${nameOf(field)} changes nothing now. ${fieldSwitch.advice}`);
     return true;
   }
 };
@@ -1445,6 +1478,8 @@ var Reflection = class {
         enumByName: field.enum ? new Map(field.enum.map((e) => [e.name, e.value])) : null,
         enumByValue: field.enum ? new Map(field.enum.map((e) => [e.value, e.name])) : null,
         isColor: field.kind === "Color" || field.kind === "Float" && (field.count === 3 || field.count === 4) && kColorName.test(field.tsName),
+        isLightColor: component.name === "Light" && field.tsName === "color",
+        switchedBy: switchOf(component.name, field.tsName),
         range: field.min === void 0 ? null : { min: field.min, max: field.max ?? Infinity },
         readOnly: field.readOnly === true,
         bindingOnly: field.bindingOnly === true,
@@ -2069,9 +2104,9 @@ var Bridge = class {
 };
 
 // src/build-stamp.ts
-var kPackageVersion = "2026.12.30-alpha.2";
+var kPackageVersion = "2026.12.31-alpha.1";
 var kEngineVersion = "2026.12.1-alpha.2";
-var kCallsKey = "359451236a904af6";
+var kCallsKey = "c2129631a027aa1f";
 
 // src/canvas-claim.ts
 var kSizeAttributes = ["width", "height"];
@@ -2129,22 +2164,22 @@ function claimCanvas(canvas) {
 // src/engine-files.ts
 var kPackageHelp = `Load the page again: an old copy of a page asks for files that a newer release replaced. If the error stays, publish the openengine-* files of @game-crafters-guild/openengine-web ${kPackageVersion} (the release of this library). Vite, webpack 5 and Next.js copy them by themselves. When the development server of Vite 7 or older does not find them, put optimizeDeps: { exclude: ['@game-crafters-guild/openengine-web'] } in vite.config. With another bundler, copy the files to a folder of your site and pass its address as coreUrl.`;
 var kGlue = {
-  st: { name: "openengine-core.st.5c2e29a491.js", bytes: 251250, url: () => new URL("./openengine-core.st.5c2e29a491.js", import.meta.url) },
-  mt: { name: "openengine-core.mt.a69836271f.js", bytes: 273483, url: () => new URL("./openengine-core.mt.a69836271f.js", import.meta.url) }
+  st: { name: "openengine-core.st.52f3f5cc25.js", bytes: 251596, url: () => new URL("./openengine-core.st.52f3f5cc25.js", import.meta.url) },
+  mt: { name: "openengine-core.mt.ac96ae4a29.js", bytes: 273828, url: () => new URL("./openengine-core.mt.ac96ae4a29.js", import.meta.url) }
 };
 var kWasm = {
-  st: { name: "openengine-core.st.793373e337.wasm", bytes: 22809859, url: () => new URL("./openengine-core.st.793373e337.wasm", import.meta.url) },
-  mt: { name: "openengine-core.mt.9103d83826.wasm", bytes: 23812071, url: () => new URL("./openengine-core.mt.9103d83826.wasm", import.meta.url) }
+  st: { name: "openengine-core.st.7217797ade.wasm", bytes: 23698424, url: () => new URL("./openengine-core.st.7217797ade.wasm", import.meta.url) },
+  mt: { name: "openengine-core.mt.bb567b48c1.wasm", bytes: 23850405, url: () => new URL("./openengine-core.mt.bb567b48c1.wasm", import.meta.url) }
 };
 var kMixerScript = { name: "openengine-mixer.67fcc449ec.js", bytes: 2322, url: () => new URL("./openengine-mixer.67fcc449ec.js", import.meta.url) };
 var kMixerWasm = { name: "openengine-mixer.0929ad92c1.wasm", bytes: 58203, url: () => new URL("./openengine-mixer.0929ad92c1.wasm", import.meta.url) };
-var kPack = [{ name: "openengine-core.pack.3321bbc028.wasm", bytes: 2829620, url: () => new URL("./openengine-core.pack.3321bbc028.wasm", import.meta.url) }];
-var kTerrain = [{ name: "openengine-terrain.pack.d0fdceeab0.wasm", bytes: 275446, url: () => new URL("./openengine-terrain.pack.d0fdceeab0.wasm", import.meta.url) }];
+var kPack = [{ name: "openengine-core.pack.5b8e98826b.wasm", bytes: 2829651, url: () => new URL("./openengine-core.pack.5b8e98826b.wasm", import.meta.url) }];
+var kTerrain = [{ name: "openengine-terrain.pack.731c6887a3.wasm", bytes: 275446, url: () => new URL("./openengine-terrain.pack.731c6887a3.wasm", import.meta.url) }];
 var kByNeed = {
-  layers: [{ name: "openengine-layers.pack.a348c28f4b.wasm", bytes: 1434301, url: () => new URL("./openengine-layers.pack.a348c28f4b.wasm", import.meta.url) }],
-  moon: [{ name: "openengine-moon.pack.bcc925b9e5.wasm", bytes: 1160575, url: () => new URL("./openengine-moon.pack.bcc925b9e5.wasm", import.meta.url) }],
-  "lens-dirt": [{ name: "openengine-lens-dirt.pack.6f6a8a1c9b.wasm", bytes: 3084799, url: () => new URL("./openengine-lens-dirt.pack.6f6a8a1c9b.wasm", import.meta.url) }],
-  sea: [{ name: "openengine-sea.pack.d0e085a4ab.wasm", bytes: 440169, url: () => new URL("./openengine-sea.pack.d0e085a4ab.wasm", import.meta.url) }]
+  layers: [{ name: "openengine-layers.pack.e406b8f2f5.wasm", bytes: 1434301, url: () => new URL("./openengine-layers.pack.e406b8f2f5.wasm", import.meta.url) }],
+  moon: [{ name: "openengine-moon.pack.52fbdc6191.wasm", bytes: 1160575, url: () => new URL("./openengine-moon.pack.52fbdc6191.wasm", import.meta.url) }],
+  "lens-dirt": [{ name: "openengine-lens-dirt.pack.da285fbbf8.wasm", bytes: 3084799, url: () => new URL("./openengine-lens-dirt.pack.da285fbbf8.wasm", import.meta.url) }],
+  sea: [{ name: "openengine-sea.pack.90a35619d8.wasm", bytes: 440169, url: () => new URL("./openengine-sea.pack.90a35619d8.wasm", import.meta.url) }]
 };
 var kViteScripts = /\/node_modules\/\.(?:[^/]+\/)+deps\/(?=[^/]+$)/;
 var kPackageFolder = "/node_modules/@game-crafters-guild/openengine-web/";
@@ -2665,9 +2700,193 @@ function linkedController(outer) {
   return { controller, release: () => outer?.removeEventListener("abort", end) };
 }
 
+// src/gltf-files.ts
+var kNoFolder = "a file that the visitor opened has no folder. Save the model as one .glb file";
+var kNoAddress = "the name makes no address. Correct it in the model";
+var kOnADisk = "the name is a path on the disk of its author. Put the file beside the model, and correct the name in the model";
+var kOtherSite = "a model gets files from its own site only. Put the file beside the model, and correct the name in the model";
+var kEmpty = "the file is empty";
+function addressOf(name, url) {
+  if (/^(?:blob|data):/i.test(url)) return kNoFolder;
+  const model = new URL(url);
+  let address;
+  try {
+    address = new URL(name, model);
+  } catch {
+    return kNoAddress;
+  }
+  if (address.protocol === model.protocol && address.host === model.host) {
+    address.hash = "";
+    return address;
+  }
+  return /^(?:file|[a-z]):$/.test(address.protocol) ? kOnADisk : kOtherSite;
+}
+var NamedFile = class {
+  /** Null for a file that the page does not ask for. */
+  address;
+  m_Name;
+  m_Bytes = null;
+  m_WhyNot;
+  /** What the model reads of it as a buffer; null while only pictures lie in it. */
+  m_NeededBytes = null;
+  constructor(name, address) {
+    const isRefused = typeof address === "string";
+    this.address = isRefused ? null : address.href;
+    this.m_Name = shortened(name);
+    this.m_WhyNot = isRefused ? address : "";
+  }
+  get bytes() {
+    return this.m_Bytes;
+  }
+  /** The model reads the first `bytes` of the file as a buffer. A size that is no number asks for none: the engine reports it. */
+  holdBuffer(bytes) {
+    this.m_NeededBytes = Math.max(this.m_NeededBytes ?? 0, Number(bytes) || 0);
+  }
+  /** The least size of the file, which the model says; 0 for a picture. */
+  get bufferBytes() {
+    return this.m_NeededBytes ?? 0;
+  }
+  /** What came of `address`: the bytes, or why there are none. */
+  take(answer) {
+    if (typeof answer === "string") this.m_WhyNot = answer;
+    else if (answer.byteLength === 0) this.m_WhyNot = kEmpty;
+    else this.m_Bytes = answer;
+  }
+  /** Why there are no bytes, as a sentence without its period. */
+  get absence() {
+    return `'${this.m_Name}' ${this.address ? `did not come from ${this.address}` : "was not fetched"}: ${this.m_WhyNot}`;
+  }
+  /** Why the model cannot load with what came, as the end of a sentence; null when it can, as without a picture. */
+  get refusal() {
+    if (this.m_NeededBytes === null) return null;
+    if (!this.m_Bytes) return `its file ${this.absence}`;
+    if (this.m_Bytes.byteLength >= this.m_NeededBytes) return null;
+    return `its file '${this.m_Name}' holds ${this.m_Bytes.byteLength} bytes, and the model needs ${this.m_NeededBytes}. Export the model again, or copy the whole file`;
+  }
+};
+function streamOf(view) {
+  const stream = view.extensions?.EXT_meshopt_compression;
+  return typeof stream === "object" ? stream : null;
+}
+function placesOf(view) {
+  const stream = streamOf(view);
+  return stream ? [view, stream] : [view];
+}
+function unreadBuffers(views) {
+  const unread = /* @__PURE__ */ new Set(), read = /* @__PURE__ */ new Set();
+  for (const view of views) {
+    const stream = streamOf(view);
+    (stream ? unread : read).add(view.buffer);
+    if (stream) read.add(stream.buffer);
+  }
+  for (const buffer of read) unread.delete(buffer);
+  return unread;
+}
+function pictureType(bytes) {
+  if (bytes[0] === 137 && bytes[1] === 80) return "image/png";
+  return bytes[0] === 255 && bytes[1] === 216 ? "image/jpeg" : void 0;
+}
+var kMagic = 1179937895;
+var kVersion2 = 2;
+var kJsonType = 1313821514;
+var kBinaryType = 5130562;
+var kChunkHeaderBytes = 8;
+var kBlank = 32;
+var kGlbHeaderBytes = 12;
+function glbSize(header) {
+  const [magic, version, size] = [0, 4, 8].map((at) => new DataView(header.buffer, header.byteOffset).getUint32(at, true));
+  return magic === kMagic && version === kVersion2 ? size : 0;
+}
+var paddingOf = (size) => -size & 3;
+function headOf(document2, size) {
+  const json = new TextEncoder().encode(JSON.stringify(document2));
+  const start = kGlbHeaderBytes + kChunkHeaderBytes, end = start + json.byteLength + paddingOf(json.byteLength);
+  const head = new Uint8Array(end + (size > 0 ? kChunkHeaderBytes : 0)), view = new DataView(head.buffer);
+  const write = (at, words) => words.forEach((word, index) => view.setUint32(at + 4 * index, word, true));
+  write(0, [kMagic, kVersion2, head.byteLength + size, end - start, kJsonType]);
+  head.fill(kBlank, start, end).set(json, start);
+  if (size > 0) write(end, [size, kBinaryType]);
+  return head;
+}
+var LinkedGltf = class {
+  /** In the order in which the model names them. */
+  files;
+  m_Document;
+  m_FileOf = /* @__PURE__ */ new Map();
+  /** `document` is what the page got from `url`. */
+  constructor(document2, url) {
+    this.m_Document = document2;
+    const { buffers = [], bufferViews = [], images = [] } = document2;
+    const unread = unreadBuffers(bufferViews), files = /* @__PURE__ */ new Map();
+    const link = (owner) => {
+      const name = owner.uri;
+      if (typeof name !== "string" || name === "" || name.startsWith("data:")) return null;
+      const address = addressOf(name, url), key = typeof address === "string" ? name : address.href;
+      const file = files.get(key) ?? new NamedFile(name, address);
+      files.set(key, file);
+      this.m_FileOf.set(owner, file);
+      return file;
+    };
+    buffers.forEach((buffer, index) => {
+      if (!unread.has(index)) link(buffer)?.holdBuffer(buffer.byteLength);
+    });
+    for (const { buffer, byteOffset = 0, byteLength } of bufferViews.flatMap(placesOf)) {
+      this.m_FileOf.get(buffers[buffer])?.holdBuffer(byteOffset + byteLength);
+    }
+    for (const image of images) if (image.bufferView === void 0) link(image);
+    this.files = [...files.values()];
+  }
+  /**
+   * The .glb with the same content, once each file has its answer, in pieces: the module makes one block of them, so the
+   * page holds each file once. The files are the binary chunk, which is a new buffer 0. The images keep their order, and one
+   * that did not come stays in the list without bytes.
+   */
+  toGlb() {
+    const document2 = this.m_Document, { buffers = [], bufferViews = [], images = [] } = document2;
+    const pieces = [], starts = /* @__PURE__ */ new Map();
+    let size = 0;
+    for (const file of this.files) {
+      if (!file.bytes) continue;
+      const padding = new Uint8Array(paddingOf(file.bytes.byteLength));
+      pieces.push(file.bytes, padding);
+      starts.set(file, size);
+      size += file.bytes.byteLength + padding.byteLength;
+    }
+    const move = (place2) => {
+      const file = this.m_FileOf.get(buffers[place2.buffer]);
+      if (file) Object.assign(place2, { buffer: 0, byteOffset: (place2.byteOffset ?? 0) + starts.get(file) });
+      else if (size > 0) ++place2.buffer;
+    };
+    for (const place2 of bufferViews.flatMap(placesOf)) move(place2);
+    for (const buffer of buffers) if (this.m_FileOf.has(buffer)) delete buffer.uri;
+    for (const image of images) {
+      const file = this.m_FileOf.get(image);
+      if (!file) continue;
+      delete image.uri;
+      if (!file.bytes) continue;
+      image.bufferView = bufferViews.push({ buffer: 0, byteOffset: starts.get(file), byteLength: file.bytes.byteLength }) - 1;
+      image.mimeType ??= pictureType(file.bytes);
+    }
+    if (size > 0) Object.assign(document2, { buffers: [{ byteLength: size }, ...buffers], bufferViews });
+    return [headOf(document2, size), ...pieces];
+  }
+};
+var isWellFormed = (list) => list === void 0 || Array.isArray(list) && list.every((item) => typeof item === "object" && item !== null);
+function readLinkedGltf(file, url) {
+  let document2;
+  try {
+    document2 = JSON.parse(new TextDecoder().decode(file));
+  } catch {
+    return null;
+  }
+  if (!document2 || ![document2.buffers, document2.bufferViews, document2.images].every(isWellFormed)) return null;
+  const model = new LinkedGltf(document2, url);
+  return model.files.length > 0 ? model : null;
+}
+
 // src/progress.ts
 function downloadedPart({ loaded, total }) {
-  return total > 0 ? loaded / total : null;
+  return loaded / total;
 }
 function downloadTracker(onProgress) {
   return onProgress && ((files, signal) => trackDownload(files, onProgress, signal));
@@ -2675,12 +2894,13 @@ function downloadTracker(onProgress) {
 var FileCount = class {
   m_Decoded = 0;
   m_IsWhole = false;
-  /** Content-Length, or 0 without one. */
-  m_Length = 0;
-  /** The decompressed size, when the page knows it beforehand; else 0. */
+  /** Content-Length: 0 without one, and null until the server has answered. */
+  m_Length = null;
+  /** The decompressed size, which the page knows beforehand or the header of a .glb says; 0 while nothing says it. */
   m_DecodedBytes;
-  /** The response says that it is compressed, or its body read past Content-Length. */
-  m_IsEncoded = false;
+  /** The response says that it is compressed. A host on another origin can hide that from the page. */
+  m_SaysEncoded = false;
+  m_Header = new Uint8Array(kGlbHeaderBytes);
   constructor(decodedBytes = 0) {
     this.m_DecodedBytes = decodedBytes;
   }
@@ -2688,24 +2908,25 @@ var FileCount = class {
   start({ headers }) {
     const length2 = Number(headers.get("Content-Length")), encoding = headers.get("Content-Encoding");
     this.m_Length = length2 > 0 ? length2 : 0;
-    this.m_IsEncoded = !!encoding && encoding !== "identity";
+    this.m_SaysEncoded = !!encoding && encoding !== "identity";
   }
   get isWhole() {
     return this.m_IsWhole;
   }
-  add(bytes) {
-    this.m_Decoded += bytes;
-    if (this.m_Length && this.m_Decoded > this.m_Length) this.m_IsEncoded = true;
+  add(piece) {
+    const missing = kGlbHeaderBytes - this.m_Decoded;
+    if (missing > 0) this.m_Header.set(piece.subarray(0, missing), this.m_Decoded);
+    this.m_Decoded += piece.byteLength;
+    if (missing > 0 && this.m_Decoded >= kGlbHeaderBytes) this.m_DecodedBytes ||= glbSize(this.m_Header);
   }
   /** The whole body arrived, or no more of it comes and the download is complete without the rest. */
   end() {
     this.m_IsWhole = true;
   }
   /**
-   * With Content-Length and the decompressed size both known the bytes read are scaled to the network's; with
-   * Content-Length alone they count as they are while the body is not compressed; without Content-Length they count
-   * against the decompressed size. `total` is 0 while it is unknown: a compressed file of unknown decompressed size has
-   * none until it has arrived.
+   * Against Content-Length, to which the bytes of a compressed body are scaled by its decompressed size; without
+   * Content-Length, against the decompressed size. Null while the size is unknown: before the server answered, and for a
+   * compressed file of unknown decompressed size until it has arrived. A file without a byte ends with 0 of 0.
    */
   get progress() {
     const decoded = this.m_Decoded, length2 = this.m_Length, decodedBytes = this.m_DecodedBytes;
@@ -2713,10 +2934,11 @@ var FileCount = class {
       const size = length2 && decodedBytes ? length2 : decoded;
       return { loaded: size, total: size };
     }
-    if (length2 && decodedBytes) return { loaded: Math.min(length2, Math.round(decoded * length2 / decodedBytes)), total: length2 };
-    if (length2 && !this.m_IsEncoded) return { loaded: decoded, total: length2 };
-    if (!length2 && decodedBytes) return { loaded: Math.min(decodedBytes, decoded), total: decodedBytes };
-    return { loaded: decoded, total: 0 };
+    if (length2 === null) return null;
+    if (length2 === 0) return decodedBytes ? { loaded: Math.min(decodedBytes, decoded), total: decodedBytes } : null;
+    const isEncoded = this.m_SaysEncoded || Math.max(decoded, decodedBytes) > length2;
+    if (!isEncoded) return { loaded: decoded, total: length2 };
+    return decodedBytes ? { loaded: Math.min(length2, Math.round(decoded * length2 / decodedBytes)), total: length2 } : null;
   }
 };
 var DownloadReport = class {
@@ -2737,12 +2959,16 @@ var DownloadReport = class {
   /** Tells the page the bytes that arrived since the last call. */
   update() {
     if (this.m_Signal.aborted) return;
-    const each = this.m_Files.map(({ progress }) => progress), isDone = this.m_Files.every(({ isWhole }) => isWhole);
-    const loaded = each.reduce((sum, file) => sum + file.loaded, 0);
-    if (loaded <= this.m_Reported && !isDone) return;
+    let loaded = 0, total = 0;
+    for (const { progress } of this.m_Files) {
+      if (!progress) return;
+      loaded += progress.loaded;
+      total += progress.total;
+    }
+    const isDone = this.m_Files.every(({ isWhole }) => isWhole);
+    if (isDone ? total === 0 : loaded <= this.m_Reported || loaded >= total) return;
     this.m_Reported = loaded;
-    const isKnown = this.m_Files.every(({ isWhole }, index) => isWhole || each[index].total > 0);
-    this.m_OnProgress({ loaded, total: isKnown ? each.reduce((sum, file) => sum + file.total, 0) : 0 });
+    this.m_OnProgress({ loaded, total });
   }
 };
 async function trackDownload(files, onProgress, signal) {
@@ -2755,8 +2981,8 @@ async function trackDownload(files, onProgress, signal) {
   report.update();
   await Promise.all(files.map(async ({ copy }, index) => {
     const count2 = counts[index];
-    const broken = await readChunks(copy, ({ byteLength }) => {
-      count2.add(byteLength);
+    const broken = await readChunks(copy, (piece) => {
+      count2.add(piece);
       report.update();
     });
     if (!broken) count2.end();
@@ -2778,6 +3004,50 @@ async function readChunks(response, onChunk) {
   return null;
 }
 
+// src/worker-pool.ts
+var kFewestWorkers = 5;
+var kSecondTryMilliseconds = 500;
+function watchWorkers(module, signal, { stop: stop2, lose }) {
+  const pool = module.PThread;
+  const load = pool.loadWasmModuleToWorker, loaded = /* @__PURE__ */ new Set();
+  const waits = /* @__PURE__ */ new Map();
+  pool.loadWasmModuleToWorker = (worker) => new Promise((resolve) => {
+    waits.set(worker, resolve);
+    void load(worker).then(() => {
+      waits.delete(worker);
+      loaded.add(worker);
+      resolve(worker);
+    });
+  });
+  const watch = (worker, isSecond) => worker.addEventListener("error", (event) => {
+    if (event.message || loaded.has(worker)) return stop2(event.message || "a worker thread stopped");
+    event.stopImmediatePropagation();
+    if (signal.aborted) return;
+    if (isSecond) goOnWithout(worker);
+    else setTimeout(() => {
+      if (!signal.aborted) replace(worker);
+    }, kSecondTryMilliseconds);
+  });
+  const remove = (worker) => {
+    worker.terminate();
+    pool.unusedWorkers.splice(pool.unusedWorkers.indexOf(worker), 1);
+  };
+  const goOnWithout = (worker) => {
+    if (module.threadPoolSize <= kFewestWorkers) return lose();
+    --module.threadPoolSize;
+    remove(worker);
+    waits.get(worker)?.();
+  };
+  const replace = (worker) => {
+    const second = pool.allocateUnusedWorker();
+    remove(worker);
+    watch(second, true);
+    const resolve = waits.get(worker);
+    if (resolve) void pool.loadWasmModuleToWorker(second).then(resolve);
+  };
+  for (const worker of pool.unusedWorkers) watch(worker, false);
+}
+
 // src/engine-loader.ts
 function missingFile({ name, url, help }, reason) {
   return new OpenEngineError("LoadFailed", `Could not load ${name} from ${url}: ${reason}. ${help}`);
@@ -2785,6 +3055,9 @@ function missingFile({ name, url, help }, reason) {
 var kStartAgain = "Load the page again.";
 function brokenDownload({ name, url }, cause, again) {
   return new OpenEngineError("LoadFailed", `The download of ${name} from ${url} broke off (${String(cause)}). ${again}`, { cause });
+}
+function lostWorker({ name, url }) {
+  return new OpenEngineError("LoadFailed", `Could not load ${name} from ${url} for a worker thread, also at a second try: the server refused it, the connection broke off, or the page's Content-Security-Policy does not name this address in its worker-src. Call Engine.create to start again.`);
 }
 async function requestFile(file, signal, cache = "default") {
   const response = await fetch(file.url, { signal, cache }).catch((error) => {
@@ -2871,6 +3144,7 @@ function requestGpu(module) {
   module._ge_request_gpu?.();
   return answer;
 }
+var isPooled = (module) => module.PThread !== void 0;
 function endStart(module) {
   module._ge_shutdown?.();
   endModule(module);
@@ -2880,6 +3154,7 @@ function startModule(createModule, files, wasm, canvas, signal, log) {
     let started = null;
     const { stopped, stopReason, tell } = watchForStop();
     void stopped.then((reason) => reject(stoppedError("Engine.create", reason)));
+    let workers = 0;
     const module = {
       canvas,
       geMixerFiles: { script: files.mixer.script.url, wasm: files.mixer.wasm.url, help: files.mixer.wasm.help },
@@ -2887,8 +3162,10 @@ function startModule(createModule, files, wasm, canvas, signal, log) {
       gpuPowerPreference: adapterOptions().powerPreference,
       // The glue waits on the callback alone: a failed compile rejects through here.
       instantiateWasm(imports, receive) {
-        for (const worker of module.PThread?.unusedWorkers ?? [])
-          worker.addEventListener("error", ({ message }) => tell(message || "the browser did not start a worker thread"));
+        if (isPooled(module)) {
+          workers = module.threadPoolSize;
+          watchWorkers(module, signal, { stop: tell, lose: () => reject(lostWorker(files.glue)) });
+        }
         compileModule(files.wasm, wasm, signal, log).then(async (compiled) => {
           const instance = await instantiateModule(files, compiled, imports);
           if (!signal.aborted) receive(instance, compiled);
@@ -2902,8 +3179,11 @@ function startModule(createModule, files, wasm, canvas, signal, log) {
     });
     createModule(module).then((running) => {
       started = running;
-      if (signal.aborted) endStart(running);
-      else resolve({ module: running, answers: { gpu: requestGpu(running), stopped, stopReason } });
+      if (signal.aborted) return endStart(running);
+      if (isPooled(module) && module.threadPoolSize < workers) {
+        log.warning(`the engine runs with ${module.threadPoolSize} of its ${workers} worker threads, so a load can take longer: the browser did not get ${files.glue.name} from ${files.glue.url} for the others, also at a second try. A reload of the page asks for all of them again.`);
+      }
+      resolve({ module: running, answers: { gpu: requestGpu(running), stopped, stopReason } });
     }).catch(reject);
   });
 }
@@ -2964,12 +3244,12 @@ var kManifestName = "game-manifest.json";
 var kDevelopmentMark = "-dev.";
 var kPackage = "@game-crafters-guild/openengine-web";
 var kExpected = "project takes the address of the folder of an exported game, such as './game/'";
-var kManifestHelp = `The option ${kExpected}: the folder that has ${kManifestName} in it.`;
+var kManifestHelp = `The option ${kExpected}: the folder that has ${kManifestName} in it. An older editor exports a game without this file: export the game again.`;
 var kGameFileHelp = "Load the page again: an old copy of a page asks for files that a newer export replaced. If the error stays, publish all files of the exported game again, as they are.";
 function misfit(folder, release, engine, library) {
   const isSameVersion = engine === library.engine;
-  const install = !release.includes(kDevelopmentMark) ? `, or install ${kPackage}@${release}` : !engine ? "" : `, or install ${isSameVersion ? "another" : "the"} version of the package whose entry in CHANGELOG.md names engine ${engine}`;
-  return `The game in ${folder} does not fit this library: the game has ${engine ? `engine ${engine}` : `the engine of release ${release}`}, and ${kPackage} ${library.version} calls ${isSameVersion ? "another build of that engine" : `engine ${library.engine}`}. Export the game again with ${isSameVersion ? "the build of the editor that this library is from" : `the editor ${library.engine}`}${install}.`;
+  const install = release && !release.includes(kDevelopmentMark) ? `, or install ${kPackage}@${release}` : !engine ? "" : `, or install ${isSameVersion ? "another" : "the"} version of the package whose entry in CHANGELOG.md names engine ${engine}`;
+  return `The game in ${folder} does not fit this library: the game has ${engine ? `engine ${engine}` : release ? `the engine of release ${release}` : "an older engine"}, and ${kPackage} ${library.version} calls ${isSameVersion ? "another build of that engine" : `engine ${library.engine}`}. Export the game again with ${isSameVersion ? "the build of the editor that this library is from" : `the editor ${library.engine}`}${install}.`;
 }
 async function readManifest(folder, signal) {
   const file = { name: kManifestName, url: new URL(kManifestName, folder).href, help: kManifestHelp };
@@ -3042,12 +3322,9 @@ var FilmSimulationEffect = /* @__PURE__ */ componentToken("FilmSimulationEffect"
 var HeatDistortionEffect = /* @__PURE__ */ componentToken("HeatDistortionEffect");
 var HeightFogEffect = /* @__PURE__ */ componentToken("HeightFogEffect");
 var Light = /* @__PURE__ */ componentToken("Light");
-var LocalBounds = /* @__PURE__ */ componentToken("LocalBounds");
 var MeshRenderer = /* @__PURE__ */ componentToken("MeshRenderer");
-var Name = /* @__PURE__ */ componentToken("Name");
 var OceanSurface = /* @__PURE__ */ componentToken("OceanSurface");
 var OceanWaveSpectrum = /* @__PURE__ */ componentToken("OceanWaveSpectrum");
-var Parent = /* @__PURE__ */ fixedComponentToken("Parent");
 var PostProcessVolume = /* @__PURE__ */ componentToken("PostProcessVolume");
 var ScreenSpaceReflectionsEffect = /* @__PURE__ */ componentToken("ScreenSpaceReflectionsEffect");
 var ShadowSettingsEffect = /* @__PURE__ */ componentToken("ShadowSettingsEffect");
@@ -3057,8 +3334,13 @@ var VhsEffect = /* @__PURE__ */ componentToken("VhsEffect");
 var VignetteEffect = /* @__PURE__ */ componentToken("VignetteEffect");
 var VolumetricClouds = /* @__PURE__ */ componentToken("VolumetricClouds");
 var VolumetricFogEffect = /* @__PURE__ */ componentToken("VolumetricFogEffect");
-var WindVolume = /* @__PURE__ */ componentToken("WindVolume");
 var WorldTransform = /* @__PURE__ */ fixedComponentToken("WorldTransform");
+
+// generated/library-components.js
+var LocalBounds = /* @__PURE__ */ componentToken("LocalBounds");
+var Name = /* @__PURE__ */ componentToken("Name");
+var Parent = /* @__PURE__ */ fixedComponentToken("Parent");
+var WindVolume = /* @__PURE__ */ componentToken("WindVolume");
 
 // src/math.ts
 var kRadiansPerDegree = Math.PI / 180;
@@ -4145,6 +4427,10 @@ var PageMaterial = class {
     this.#material.set(options);
     return this;
   }
+  reset() {
+    this.#material.reset();
+    return this;
+  }
   dispose() {
     this.#material.dispose();
   }
@@ -4165,6 +4451,7 @@ closeNames(PageMaterial, {
     transparent: true,
     baseColorTexture: true,
     set: "material.set({ baseColor: 'blue' })",
+    reset: "material.reset()",
     dispose: "material.dispose()"
   },
   nameOf: () => "Material",
@@ -4300,7 +4587,7 @@ function changedValues(values, options, texts) {
 function resolvePicture(owner, picture, texts) {
   if (picture === void 0 || picture === null) return null;
   if (typeof picture === "string" && isFilePictureMark(picture)) {
-    throw invalidValue(texts.baseColorTexture, "the URL of a .png or .jpg picture; this text stands for the picture inside a model file, and entity.material.dispose() gives a part that one back", picture);
+    throw invalidValue(texts.baseColorTexture, "the URL of a .png or .jpg picture; this text stands for the picture inside a model file, and entity.material.reset() gives a part that one back", picture);
   }
   return owner.host.resolveUrl(picture, texts.baseColorTexture, "the URL of a .png or .jpg picture, or null for none");
 }
@@ -4471,16 +4758,24 @@ var FileMaterial = class _FileMaterial extends MaterialImpl {
     if (mesh === this.m_Entity.engineId) return this;
     throw new OpenEngineError("InvalidArgument", `${what}: ${this.origin()}. Set the same values on the material of the other mesh, or make one material for both with scene.createMaterial.`);
   }
-  /** Takes the changes of the page back: the mesh has the look of its file again. */
-  dispose() {
-    const { bridge } = this.owner;
+  checkEnd(call) {
     this.assertAlive();
-    bridge.contract.check("material.dispose");
+    if (call === "material.reset") return;
+    throw new OpenEngineError("InvalidArgument", `${call}: ${this.origin()}. material.reset() takes your changes back, and destroy() of the model frees it.`);
+  }
+  dispose() {
+    this.checkEnd("material.dispose");
+  }
+  /** Takes the changes of the page back: the mesh has the look of its file again. */
+  reset() {
+    const call = "material.reset";
+    this.checkEnd(call);
+    this.owner.bridge.contract.check(call);
     if (this.m_Copy) this.m_Entity.takeOff(this);
-    this.reset();
+    this.endCopy();
   }
   /** Ends the copy, which the mesh does not draw: the values are those of the file. */
-  reset() {
+  endCopy() {
     this.m_Picture = null;
     if (!this.m_Copy) return;
     this.forgetCopy();
@@ -4499,7 +4794,7 @@ var FileMaterial = class _FileMaterial extends MaterialImpl {
   /** Gives this mesh a copy of its own with the look of `twin`, a picture that is on its way too. */
   startFrom(twin) {
     const { bridge } = this.owner, call = "entity.material";
-    this.reset();
+    this.endCopy();
     this.prepareWrite(call);
     this.m_Values.set(twin.m_Values);
     this.m_HasColor = twin.m_HasColor;
@@ -4544,10 +4839,17 @@ var kFields = ["type", "intensityUnit", "intensity", "innerConeAngle", "outerCon
 function hasLightRule({ component, jsName }) {
   return component === Light.name && (jsName === "type" || jsName === "intensityUnit");
 }
+function lightWithoutType() {
+  return new OpenEngineError(
+    "InvalidArgument",
+    "A new Light needs a type: entity.set(Light, { type: 'Point' }) for a lamp, 'Spot' for a cone. The scene has its sun: scene.sun."
+  );
+}
 function writeLight(entity, isNew, writes, call) {
   const values = kFields.map((name) => writes.find(({ field }) => field.jsName === name)?.bytes);
   const [type, unit, intensity] = values;
-  if (!isNew && !type && !unit && !intensity) return writes;
+  if (isNew && !type) throw lightWithoutType();
+  if (!type && !unit && !intensity) return writes;
   entity.bridge.writeLight(entity.engineId, isNew, values, call);
   return writes.filter(({ bytes }) => !values.includes(bytes));
 }
@@ -4605,7 +4907,10 @@ var MaterialGroup = class {
     for (const material of materials) material.set(options);
   }
   dispose() {
-    for (const material of this.materials("material.dispose")) material.dispose();
+    for (const material of this.materialsToEnd("material.dispose")) material.dispose();
+  }
+  reset() {
+    for (const material of this.materialsToEnd("material.reset")) material.reset();
   }
   assertAlive(what) {
     this.materials(what);
@@ -4623,6 +4928,12 @@ var MaterialGroup = class {
     const living = this.m_Members.filter(({ mesh }) => !mesh.destroyed);
     for (const { material } of living.length > 0 ? living : this.m_Members) material.assertAlive(what);
     return new Set(living.map(({ material }) => material));
+  }
+  /** The materials for `call`: one that has no such call ends none. */
+  materialsToEnd(call) {
+    const materials = this.materials(call);
+    for (const material of materials) material.checkEnd(call);
+    return materials;
   }
   /** The value that all of them have. */
   shared(member, read, same = Object.is) {
@@ -5088,6 +5399,7 @@ var PageEntity = class {
     if (typeof values !== "object" || values === null || Array.isArray(values))
       throw invalidValue(`entity.set(${info.name}, values)`, `the fields to write, such as { ${info.fields[0]?.jsName}: ... }, or {} for none`, values);
     bridge.reflection.requireWritable(info);
+    refuseMaterialAlone(info, Object.keys(values));
     let writes = Object.entries(values).map(([jsName, value]) => {
       const field = bridge.reflection.writableField(info, jsName);
       return { field, bytes: bridge.encode(field, entity.toEngineValue(field, value)) };
@@ -5102,9 +5414,9 @@ var PageEntity = class {
     }
     const ordered = [...writes].sort((a, b) => Number(b.field.isPreset) - Number(a.field.isPreset));
     for (const { field, bytes } of ordered) {
-      const fogColor = entity.owner.fogColor.colorBefore(entity, field);
+      const before = entity.owner.switchedFields.valueBefore(entity, field);
       entity.writeBytes(info, field, bytes);
-      entity.owner.fogColor.wasWritten(entity, fogColor);
+      entity.owner.switchedFields.wasWritten(entity, field, before);
     }
     entity.wasWritten(info);
     return componentView(info, entity);
@@ -5124,8 +5436,8 @@ var PageEntity = class {
     if (entity.hasInfo(info)) {
       throw new OpenEngineError("InvalidArgument", `The entity already has ${info.name}; use entity.set(${info.name}, values) to change it.`);
     }
-    if (info.name === Light.name) writeLight(entity, true, [], "entity.add(Light)");
-    else bridge.check(bridge.abi.ge_component_add(engineId, info.typeId), `entity.add(${info.name})`, engineId);
+    if (info.name === Light.name) throw lightWithoutType();
+    bridge.check(bridge.abi.ge_component_add(engineId, info.typeId), `entity.add(${info.name})`, engineId);
     entity.wasWritten(info);
     return componentView(info, entity);
   }
@@ -5163,7 +5475,7 @@ var kColor = "The color of a mesh is in its material: entity.material = scene.cr
 var kOpacity3 = "It is in the material: entity.material.set({ opacity: 0.5 }).";
 var kLens = "The lens is a component: entity.set(Camera, { fovY: 40, nearZ: 0.1, farZ: 500 }).";
 var kAntiAliasing = "It is in the component of the camera: scene.camera.set(Camera, { antiAliasing: 'TAA' }).";
-var kLamp = "The values of a lamp are in its component: entity.set(Light, { type: 'Point', intensity: 800 }).";
+var kLamp = "The values of a lamp are in its component: entity.set(Light, { type: 'Point', intensity: 2_000_000 }).";
 var kSound = "Use 'playSound'.";
 var kListen = "Listen on the canvas, and scene.pick(event) says which entity is there.";
 closeNames(PageEntity, {
@@ -5200,7 +5512,7 @@ closeNames(PageEntity, {
     rotateWorldY: "entity.rotateWorldY(degrees)",
     get: "entity.get(Light)",
     set: 'entity.set(Light, { color: "red" })',
-    add: "entity.add(Light)",
+    add: "entity.add(Camera)",
     has: "entity.has(Light)",
     remove: "entity.remove(Light)",
     playSound: "entity.playSound('sounds/horn.mp3')",
@@ -5223,7 +5535,7 @@ closeNames(PageEntity, {
     userData: "Use 'data'.",
     transform: "Use 'position', 'rotation' and 'scale' of the entity itself.",
     getObjectByName: "Use 'find'.",
-    attach: "Set child.parent = entity.",
+    attach: "Set child.parent = entity. Its position, rotation and scale then count from there, so write them again when it must stay where it is.",
     addChild: "Set child.parent = entity.",
     setParent: "Set child.parent = entity.",
     removeFromParent: "Set entity.parent = null.",
@@ -5321,6 +5633,10 @@ function requireName(name, what) {
   if (typeof name !== "string" || new TextEncoder().encode(name).length > kLongestNameBytes)
     throw invalidValue(what, `a string of at most ${kLongestNameBytes} bytes in UTF-8`, name);
 }
+function refuseMaterialAlone(component, names) {
+  if (component.name !== "MeshRenderer" || !names.includes("material") || names.includes("model")) return;
+  throw new OpenEngineError("InvalidArgument", "MeshRenderer.material is written only with the model of the same copy, as in entity.set(MeshRenderer, { ...other.get(MeshRenderer) }). To give the mesh another material, set entity.material.");
+}
 function findBelow(owner, root, name, call) {
   if (typeof name !== "string" || name === "") throw invalidValue(call, "the name of an entity", name);
   const id = owner.findOfPage(root, name, call);
@@ -5348,7 +5664,7 @@ var EntityImpl = class {
   file = "";
   /** The built-in mesh that scene.create gave this entity; empty for every other one. */
   mesh = "";
-  /** The point that the controls of this camera look at; null for an entity without controls. */
+  /** The point that the controls of this camera look at; null for an entity without controls. It gives null while the page holds them. */
   lookTarget = null;
   m_Alive = true;
   m_Text = null;
@@ -5439,8 +5755,8 @@ var EntityImpl = class {
    * change of the first would show on both. A mesh that has the material of its file again loses the changes of the page.
    */
   settleMaterial(renderer) {
-    const { guid } = this.bridge.getField(this.engineId, renderer, this.bridge.reflection.field(renderer, "materialAssetGuid"));
-    if (guid === kMaterialOfFile) return this.m_FileMaterial?.reset();
+    const { guid } = this.bridge.getField(this.engineId, renderer, this.bridge.reflection.field(renderer, "material"));
+    if (guid === kMaterialOfFile) return this.m_FileMaterial?.endCopy();
     const twin = this.owner.fileCopies.get(guid);
     if (!twin || twin === this.m_FileMaterial) return;
     const own = this.m_FileMaterial ?? FileMaterial.of(this);
@@ -5472,7 +5788,7 @@ var EntityImpl = class {
   }
   meshMaterial() {
     const { bridge, engineId } = this, renderer = this.component("MeshRenderer");
-    const field = bridge.reflection.field(renderer, "materialAssetGuid");
+    const field = bridge.reflection.field(renderer, "material");
     if (this.m_LastMaterial && bridge.fieldHasGuid(engineId, renderer, field, this.m_LastMaterial.engineGuid)) return this.m_LastMaterial;
     const { guid } = bridge.getField(engineId, renderer, field);
     const isOfFile = guid === kMaterialOfFile || this.m_FileMaterial?.guid === guid;
@@ -5527,10 +5843,12 @@ var EntityImpl = class {
   }
   writeField(component, jsName, value) {
     this.assertAlive();
-    const field = this.bridge.reflection.writableField(component, jsName), fogColor = this.owner.fogColor.colorBefore(this, field);
+    const field = this.bridge.reflection.writableField(component, jsName);
+    refuseMaterialAlone(component, [jsName]);
+    const before = this.owner.switchedFields.valueBefore(this, field);
     if (hasLightRule(field)) writeLight(this, false, [{ field, bytes: this.bridge.encode(field, value) }], nameOf(field));
     else this.bridge.setField(this.engineId, component, field, this.toEngineValue(field, value));
-    this.owner.fogColor.wasWritten(this, fogColor);
+    this.owner.switchedFields.wasWritten(this, field, before);
     this.wasWritten(component);
   }
   /** Writes the encoded value of a field of a component that the entity has. */
@@ -5544,7 +5862,7 @@ var EntityImpl = class {
       return field.count > 1 && Array.isArray(value) ? value.map((entity) => engineIdOf(entity, name, this.owner)) : engineIdOf(value, name, this.owner);
     }
     if (field.kind === "AssetGuid" && materialOf(value)) {
-      const name = nameOf(field), ofMesh = name === "MeshRenderer.materialAssetGuid";
+      const name = nameOf(field), ofMesh = name === "MeshRenderer.material";
       const material = readMaterial(value, name, this.owner, ofMesh ? this.engineId : null);
       if (ofMesh) this.m_LastMaterial = material;
       return material.page;
@@ -5728,7 +6046,7 @@ function pictureLine({ running, framesDrawn }, canvas) {
   if (!running) return `Not running: call engine.run(). The canvas is ${size}.`;
   return `Running, ${framesDrawn === 0 ? "no frame drawn yet" : `${count(framesDrawn, "frame")} drawn`}, canvas ${size}.`;
 }
-function isOn({ bridge }, camera) {
+function isOn2({ bridge }, camera) {
   for (let entity = camera; entity; entity = entity.parent) if (!bridge.entityEnabled(entity.engineId)) return false;
   return true;
 }
@@ -5738,7 +6056,7 @@ function cameraLine(scene, { camera, position, forward }, draws) {
   return `Camera${name} at ${place(position)}, looks toward ${place(target)}.${draws ? otherCameras(scene, camera) : noCamera(scene, camera)}`;
 }
 function noCamera(scene, camera) {
-  if (isOn(scene, camera)) return "";
+  if (isOn2(scene, camera)) return "";
   return ` Nothing is drawn, because ${camera.page.enabled ? "an entity above the camera is off: switch it on" : "the camera is off: set scene.camera.enabled = true"}.`;
 }
 function otherCameras(scene, drawing) {
@@ -5820,8 +6138,8 @@ function readHeading(direction, out) {
 }
 function addCorners(entity, corners) {
   const { bridge, owner, engineId } = entity, box = bridge.entityOwnBox(engineId);
-  const isOn2 = (child) => bridge.entityEnabled(child);
-  for (const child of bridge.entityChildren(engineId).filter(isOn2)) addCorners(owner.entityFor(child), corners);
+  const isOn3 = (child) => bridge.entityEnabled(child);
+  for (const child of bridge.entityChildren(engineId).filter(isOn3)) addCorners(owner.entityFor(child), corners);
   if (!box) return;
   const { position, basis, center, half } = box;
   for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
@@ -6205,7 +6523,9 @@ var kAntiAliasing2 = "Use engine.scene.camera.set(Camera, { antiAliasing: 'TAA' 
 var kKeys2 = "Use engine.input.isKeyDown('KeyW').";
 var kSaves = "Give 'saves' to Engine.create. engine.savesState tells whether the browser keeps the saves of the game.";
 var kGamepad2 = "Read navigator.getGamepads() in engine.onFrame.";
+var kTime = "Add up the first value of engine.onFrame((dt) => ...).";
 var kBackground = "Set it on the scene: engine.scene.background = 'white'.";
+var kPixels = "For half the width and height use engine.scene.camera.set(Camera, { renderScale: 0.5 }). 'maxDrawingBufferPixels' of Engine.create limits the count of all pixels, and Infinity there gives each pixel of the screen.";
 closeNames(PageEngine, {
   tag: "Engine",
   members: {
@@ -6237,9 +6557,13 @@ closeNames(PageEngine, {
     onUpdate: "Use 'onFrame'.",
     loop: "Use 'onFrame'.",
     requestAnimationFrame: "Use 'onFrame'.",
+    time: kTime,
+    clock: kTime,
+    elapsedTime: kTime,
+    deltaTime: "It is the first value of engine.onFrame((dt) => ...).",
     resize: "The engine follows the size of the canvas.",
     setSize: "The engine follows the size of the canvas.",
-    setPixelRatio: "Give maxDrawingBufferPixels to Engine.create.",
+    setPixelRatio: kPixels,
     capture: "Use 'screenshot'.",
     toBlob: "Use 'screenshot'.",
     toDataURL: "Use 'screenshot'.",
@@ -6407,6 +6731,17 @@ var MadeMaterial = class _MadeMaterial extends MaterialImpl {
   }
   forMesh() {
     return this;
+  }
+  checkEnd(call) {
+    if (call === "material.dispose") return;
+    this.assertAlive(call);
+    throw new OpenEngineError(
+      "InvalidArgument",
+      `${call}: this material is one of scene.createMaterial, so it has no file. To take it off a mesh, set entity.material = null: a part of a model then has its own look again. To change the material, use material.set.`
+    );
+  }
+  reset() {
+    this.checkEnd("material.reset");
   }
   /** Ends the page's share of the material; the engine keeps it for the meshes that still draw with it. */
   dispose() {
@@ -6779,184 +7114,9 @@ async function playSound(scene, entity, url, options = {}) {
   });
 }
 
-// src/gltf-files.ts
-var kNoFolder = "a file that the visitor opened has no folder. Save the model as one .glb file";
-var kNoAddress = "the name makes no address. Correct it in the model";
-var kOnADisk = "the name is a path on the disk of its author. Put the file beside the model, and correct the name in the model";
-var kOtherSite = "a model gets files from its own site only. Put the file beside the model, and correct the name in the model";
-var kEmpty = "the file is empty";
-function addressOf(name, url) {
-  if (/^(?:blob|data):/i.test(url)) return kNoFolder;
-  const model = new URL(url);
-  let address;
-  try {
-    address = new URL(name, model);
-  } catch {
-    return kNoAddress;
-  }
-  if (address.protocol === model.protocol && address.host === model.host) {
-    address.hash = "";
-    return address;
-  }
-  return /^(?:file|[a-z]):$/.test(address.protocol) ? kOnADisk : kOtherSite;
-}
-var NamedFile = class {
-  /** Null for a file that the page does not ask for. */
-  address;
-  m_Name;
-  m_Bytes = null;
-  m_WhyNot;
-  /** What the model reads of it as a buffer; null while only pictures lie in it. */
-  m_NeededBytes = null;
-  constructor(name, address) {
-    const isRefused = typeof address === "string";
-    this.address = isRefused ? null : address.href;
-    this.m_Name = shortened(name);
-    this.m_WhyNot = isRefused ? address : "";
-  }
-  get bytes() {
-    return this.m_Bytes;
-  }
-  /** The model reads the first `bytes` of the file as a buffer. A size that is no number asks for none: the engine reports it. */
-  holdBuffer(bytes) {
-    this.m_NeededBytes = Math.max(this.m_NeededBytes ?? 0, Number(bytes) || 0);
-  }
-  /** What came of `address`: the bytes, or why there are none. */
-  take(answer) {
-    if (typeof answer === "string") this.m_WhyNot = answer;
-    else if (answer.byteLength === 0) this.m_WhyNot = kEmpty;
-    else this.m_Bytes = answer;
-  }
-  /** Why there are no bytes, as a sentence without its period. */
-  get absence() {
-    return `'${this.m_Name}' ${this.address ? `did not come from ${this.address}` : "was not fetched"}: ${this.m_WhyNot}`;
-  }
-  /** Why the model cannot load with what came, as the end of a sentence; null when it can, as without a picture. */
-  get refusal() {
-    if (this.m_NeededBytes === null) return null;
-    if (!this.m_Bytes) return `its file ${this.absence}`;
-    if (this.m_Bytes.byteLength >= this.m_NeededBytes) return null;
-    return `its file '${this.m_Name}' holds ${this.m_Bytes.byteLength} bytes, and the model needs ${this.m_NeededBytes}. Export the model again, or copy the whole file`;
-  }
-};
-function streamOf(view) {
-  const stream = view.extensions?.EXT_meshopt_compression;
-  return typeof stream === "object" ? stream : null;
-}
-function placesOf(view) {
-  const stream = streamOf(view);
-  return stream ? [view, stream] : [view];
-}
-function unreadBuffers(views) {
-  const unread = /* @__PURE__ */ new Set(), read = /* @__PURE__ */ new Set();
-  for (const view of views) {
-    const stream = streamOf(view);
-    (stream ? unread : read).add(view.buffer);
-    if (stream) read.add(stream.buffer);
-  }
-  for (const buffer of read) unread.delete(buffer);
-  return unread;
-}
-function pictureType(bytes) {
-  if (bytes[0] === 137 && bytes[1] === 80) return "image/png";
-  return bytes[0] === 255 && bytes[1] === 216 ? "image/jpeg" : void 0;
-}
-var kMagic = 1179937895;
-var kVersion2 = 2;
-var kJsonType = 1313821514;
-var kBinaryType = 5130562;
-var kHeaderBytes = 12;
-var kChunkHeaderBytes = 8;
-var kBlank = 32;
-var paddingOf = (size) => -size & 3;
-function headOf(document2, size) {
-  const json = new TextEncoder().encode(JSON.stringify(document2));
-  const start = kHeaderBytes + kChunkHeaderBytes, end = start + json.byteLength + paddingOf(json.byteLength);
-  const head = new Uint8Array(end + (size > 0 ? kChunkHeaderBytes : 0)), view = new DataView(head.buffer);
-  const write = (at, words) => words.forEach((word, index) => view.setUint32(at + 4 * index, word, true));
-  write(0, [kMagic, kVersion2, head.byteLength + size, end - start, kJsonType]);
-  head.fill(kBlank, start, end).set(json, start);
-  if (size > 0) write(end, [size, kBinaryType]);
-  return head;
-}
-var LinkedGltf = class {
-  /** In the order in which the model names them. */
-  files;
-  m_Document;
-  m_FileOf = /* @__PURE__ */ new Map();
-  /** `document` is what the page got from `url`. */
-  constructor(document2, url) {
-    this.m_Document = document2;
-    const { buffers = [], bufferViews = [], images = [] } = document2;
-    const unread = unreadBuffers(bufferViews), files = /* @__PURE__ */ new Map();
-    const link = (owner) => {
-      const name = owner.uri;
-      if (typeof name !== "string" || name === "" || name.startsWith("data:")) return null;
-      const address = addressOf(name, url), key = typeof address === "string" ? name : address.href;
-      const file = files.get(key) ?? new NamedFile(name, address);
-      files.set(key, file);
-      this.m_FileOf.set(owner, file);
-      return file;
-    };
-    buffers.forEach((buffer, index) => {
-      if (!unread.has(index)) link(buffer)?.holdBuffer(buffer.byteLength);
-    });
-    for (const { buffer, byteOffset = 0, byteLength } of bufferViews.flatMap(placesOf)) {
-      this.m_FileOf.get(buffers[buffer])?.holdBuffer(byteOffset + byteLength);
-    }
-    for (const image of images) if (image.bufferView === void 0) link(image);
-    this.files = [...files.values()];
-  }
-  /**
-   * The .glb with the same content, once each file has its answer, in pieces: the module makes one block of them, so the
-   * page holds each file once. The files are the binary chunk, which is a new buffer 0. The images keep their order, and one
-   * that did not come stays in the list without bytes.
-   */
-  toGlb() {
-    const document2 = this.m_Document, { buffers = [], bufferViews = [], images = [] } = document2;
-    const pieces = [], starts = /* @__PURE__ */ new Map();
-    let size = 0;
-    for (const file of this.files) {
-      if (!file.bytes) continue;
-      const padding = new Uint8Array(paddingOf(file.bytes.byteLength));
-      pieces.push(file.bytes, padding);
-      starts.set(file, size);
-      size += file.bytes.byteLength + padding.byteLength;
-    }
-    const move = (place2) => {
-      const file = this.m_FileOf.get(buffers[place2.buffer]);
-      if (file) Object.assign(place2, { buffer: 0, byteOffset: (place2.byteOffset ?? 0) + starts.get(file) });
-      else if (size > 0) ++place2.buffer;
-    };
-    for (const place2 of bufferViews.flatMap(placesOf)) move(place2);
-    for (const buffer of buffers) if (this.m_FileOf.has(buffer)) delete buffer.uri;
-    for (const image of images) {
-      const file = this.m_FileOf.get(image);
-      if (!file) continue;
-      delete image.uri;
-      if (!file.bytes) continue;
-      image.bufferView = bufferViews.push({ buffer: 0, byteOffset: starts.get(file), byteLength: file.bytes.byteLength }) - 1;
-      image.mimeType ??= pictureType(file.bytes);
-    }
-    if (size > 0) Object.assign(document2, { buffers: [{ byteLength: size }, ...buffers], bufferViews });
-    return [headOf(document2, size), ...pieces];
-  }
-};
-var isWellFormed = (list) => list === void 0 || Array.isArray(list) && list.every((item) => typeof item === "object" && item !== null);
-function readLinkedGltf(file, url) {
-  let document2;
-  try {
-    document2 = JSON.parse(new TextDecoder().decode(file));
-  } catch {
-    return null;
-  }
-  if (!document2 || ![document2.buffers, document2.bufferViews, document2.images].every(isWellFormed)) return null;
-  const model = new LinkedGltf(document2, url);
-  return model.files.length > 0 ? model : null;
-}
-
 // src/file-fetches.ts
 var kNoAnswer = "the request failed (a file on another origin loads only when its host sends CORS headers)";
+var kFromDisk = "a page cannot read a file from the disk by its address, also not one beside a page that is opened from the disk. Serve the folder, for example with npx http-server, and open the address that it prints";
 var kBrokeOff = "the file did not arrive whole. Load it again";
 var kNoMemory = "the page has no memory left for it. Load fewer or smaller files";
 var kPageOfThisSite = "the server answered with an HTML page and not with the file. Check the path, and that the file is in the folder that the server serves (public/ with Vite)";
@@ -6986,7 +7146,7 @@ var RunningFetch = class {
         this.reason = file;
         return;
       }
-      const model = isGltf ? readLinkedGltf(file, url) : null, counts = model?.files.map(() => this.m_Report?.add());
+      const model = isGltf ? readLinkedGltf(file, url) : null, counts = model?.files.map(({ bufferBytes }) => this.m_Report?.add(bufferBytes));
       count2?.end();
       unknown?.end();
       this.m_Report?.update();
@@ -7004,7 +7164,7 @@ var RunningFetch = class {
   }
   /** The file at `url`, or why none came. */
   async fetchFile(url, count2) {
-    let reason = kNoAnswer;
+    let reason = /^file:/i.test(url) ? kFromDisk : kNoAnswer;
     try {
       const response = await fetch(url, { signal: this.m_End.signal });
       if (!response.ok) {
@@ -7018,7 +7178,7 @@ var RunningFetch = class {
       const broken = await readChunks(response, (piece) => {
         bytes.add(piece);
         this.m_Page.onBytes(piece.byteLength);
-        count2?.add(piece.byteLength);
+        count2?.add(piece);
         this.m_Report?.update();
       });
       if (broken) return reason;
@@ -7452,7 +7612,7 @@ var SunViewImpl = class {
     return bridge.sunColor(engineId);
   }
   set color(color) {
-    readColor(color, "scene.sun.color", g_Color2);
+    readLightColor(color, "scene.sun.color", g_Color2);
     this.#light().color = color;
   }
   get castsShadows() {
@@ -7470,7 +7630,7 @@ var SunViewImpl = class {
   }
   #light() {
     const light = this.entity.get(Light);
-    if (!light) throw new OpenEngineError("InvalidArgument", `scene.sun's entity has no Light any more; add it back with entity.set(Light, {}).`);
+    if (!light) throw new OpenEngineError("InvalidArgument", `scene.sun's entity has no Light any more; add it back with entity.set(Light, { type: 'Directional' }).`);
     return light;
   }
 };
@@ -7492,6 +7652,7 @@ closeNames(SunViewImpl, {
     shadow: "Use 'castsShadows' and 'shadowMapSize'.",
     mapSize: "Use 'shadowMapSize'.",
     shadowResolution: "Use 'shadowMapSize'.",
+    shadowDistance: "Call scene.effects.set(ShadowSettingsEffect, { maxShadowDistance: 40 }), in meters.",
     brightness: "Use 'intensity', in lux.",
     visible: "Use 'enabled'."
   }
@@ -7681,6 +7842,7 @@ var kLightPlaces = ["scene.sun.entity", "scene.sky.entity", "scene.effects", nul
 var kDisabledToo = "Use 'includeDisabled': true gives the entities that are switched off too.";
 var kQueryInstead = { disabled: kDisabledToo, enabled: kDisabledToo, includeInactive: kDisabledToo, all: kDisabledToo };
 var kNorthHeading = 180;
+var kFirstCamera = { name: "Camera", position: [0, 1.5, 5], rotation: [0, 180, 0] };
 var kAutomaticShadowDistance = 0;
 var g_Point3 = new Float64Array(3);
 var g_Height = new Float64Array(1);
@@ -7706,7 +7868,7 @@ var SceneImpl = class {
   loads;
   terrain;
   neededContent;
-  fogColor = new FogColorCheck(this);
+  switchedFields = new SwitchedFieldCheck(this);
   sun = new SunViewImpl(() => this.part("sun"));
   sky = new SkyViewImpl(() => this.part("sky").page);
   /** An exported game makes the scenes: the page has the camera and the light that the engine finds at each read. */
@@ -7737,7 +7899,7 @@ var SceneImpl = class {
   /** Makes the camera and the light of `look`, which the empty world starts with, before the first frame. */
   createDefaultWorld(look) {
     this.setLook(look);
-    const camera = this.create({ name: "Camera", position: [0, 1.5, -5] });
+    const camera = this.create(kFirstCamera);
     const { engineId } = entityOf(camera);
     this.m_LibraryEntities.add(engineId, "scene.camera");
     camera.add(Camera);
@@ -7759,12 +7921,20 @@ var SceneImpl = class {
     bridge.contract.checkMayChange(what);
     if (!camera.page.has(Camera))
       throw new OpenEngineError("InvalidArgument", `${what}: entity ${camera.text} has no Camera. Give it one first: entity.set(Camera, {}).`);
-    for (let above = camera.parent; above; above = above.parent) {
-      if (bridge.entityEnabled(above.engineId)) continue;
-      throw new OpenEngineError("InvalidArgument", `${what}: entity ${above.text} above the camera is switched off. Switch it on first: enabled = true.`);
-    }
+    const above = switchedOffAbove(camera);
+    if (above) throw new OpenEngineError("InvalidArgument", `${what}: entity ${above.text} above the camera is switched off. Switch it on first: enabled = true.`);
+    this.requirePicture(camera, what);
     bridge.setEntityEnabled(camera.engineId, true);
     bridge.chooseCamera(camera.engineId);
+  }
+  /** Throws when the camera that draws keeps the picture: the engine takes the highest priority, and of equal ones the last choice. */
+  requirePicture(camera, what) {
+    const id = this.bridge.drawingCamera();
+    if (id === kInvalidEntity) return;
+    const drawing = this.entityFor(id), kept = drawing.page.get(Camera).priority, { priority } = camera.page.get(Camera);
+    if (kept <= priority || switchedOffAbove(drawing)) return;
+    const { name } = drawing.page;
+    throw new OpenEngineError("InvalidArgument", `${what}: ${name ? `'${name}'` : `entity ${drawing.text}`} has the priority ${kept} and keeps the picture. Set it to ${priority}, as this one has: entity.set(Camera, { priority: ${priority} }).`);
   }
   get effects() {
     return this.part("effects").page;
@@ -7773,12 +7943,8 @@ var SceneImpl = class {
     return this.m_Background;
   }
   set background(color) {
-    const what = "scene.background";
-    const channels = [0, 0, 0, 0];
-    if (color !== null) readColor(color, what, channels);
-    if (channels.some((channel) => channel < 0 || channel > 1)) {
-      throw invalidValue(what, "a color with each channel from 0 to 1; numbers to 255 go into a CSS color, such as 'rgb(30 30 40)'", color);
-    }
+    const what = "scene.background", channels = [0, 0, 0, 0];
+    if (color !== null) readUnitColor(color, what, channels);
     const [r, g, b, a] = channels;
     this.bridge.check(this.bridge.abi.ge_scene_set_background(color === null ? 0 : 1, r, g, b, a), what);
     this.m_Background = color === null ? null : new ReadonlyColor(r, g, b, a);
@@ -8035,6 +8201,10 @@ function readComponents(list, call) {
   if (!Array.isArray(list)) throw invalidValue(call, "a list of components, such as [Light]", list);
   return list.map((component) => requireComponent(component, call));
 }
+function switchedOffAbove(entity) {
+  for (let above = entity.parent; above; above = above.parent) if (!entity.bridge.entityEnabled(above.engineId)) return above;
+  return null;
+}
 
 // src/screenshots.ts
 var kScreenshot = "engine.screenshot";
@@ -8088,11 +8258,13 @@ var Screenshots = class {
 // src/running-engine.ts
 var kHiddenTickMs = 33;
 var kPictureReminderMs = 3e3;
-var kMobileDrawingBufferPixels = 1e6;
+var kPageDrawingBufferPixels = { phone: 65e4, computer: 4e6 };
+var kGameDrawingBufferPixels = { phone: 1e6, computer: Number.POSITIVE_INFINITY };
 var kLongestStep = 0.25;
 var kMostFrameErrors = 10;
 var kKeepsNoSaves = "Saves: none are kept, because the page gave saves: false.";
 var kResize = "the resize of the canvas";
+var callbacksOf = (call) => ({ call, list: [], saidNoWait: false });
 function subscribe(callbacks, callback) {
   const subscription = { callback };
   callbacks.list = [...callbacks.list, subscription];
@@ -8114,11 +8286,12 @@ var EngineImpl = class {
   m_OnError;
   m_HasGame;
   m_MaxDrawingBufferPixels;
-  m_PageCallbacks = { list: [] };
+  m_LeastPixelRatio;
+  m_PageCallbacks = callbacksOf("engine.onFrame");
   /** The controls of the library: they run after every callback of the page, so the picture has what the page wrote in this frame. */
-  m_ControlCallbacks = { list: [] };
+  m_ControlCallbacks = callbacksOf("onControlFrame");
   /** They run inside the engine's tick, after its systems: the page reads the scene there as the picture will show it. */
-  m_PictureCallbacks = { list: [] };
+  m_PictureCallbacks = callbacksOf("engine.onBeforeRender");
   m_Screenshots = new Screenshots();
   m_ReadyWaits = new ReadyWaits((message) => this.logWarning(message));
   m_Errors = new ErrorLog();
@@ -8154,7 +8327,9 @@ var EngineImpl = class {
     this.m_Signal = options.signal;
     this.m_OnError = options.onError;
     this.m_HasGame = options.project !== void 0;
-    this.m_MaxDrawingBufferPixels = options.maxDrawingBufferPixels ?? (bridge.abi.ge_is_phone_or_tablet() ? kMobileDrawingBufferPixels : Number.POSITIVE_INFINITY);
+    const defaults = this.m_HasGame ? kGameDrawingBufferPixels : kPageDrawingBufferPixels;
+    this.m_MaxDrawingBufferPixels = options.maxDrawingBufferPixels ?? (bridge.abi.ge_is_phone_or_tablet() ? defaults.phone : defaults.computer);
+    this.m_LeastPixelRatio = options.maxDrawingBufferPixels === void 0 ? 1 : 0;
     this.scene = new SceneImpl(this, this.m_HasGame);
     bridge.abi.onBeforeRender(() => this.beforeRender());
   }
@@ -8246,10 +8421,10 @@ var EngineImpl = class {
     this.updateFrames();
   }
   onFrame(callback) {
-    return this.subscribePage(this.m_PageCallbacks, callback, "engine.onFrame", "(dt) => { ... }");
+    return this.subscribePage(this.m_PageCallbacks, callback, "(dt) => { ... }");
   }
   onBeforeRender(callback) {
-    return this.subscribePage(this.m_PictureCallbacks, callback, "engine.onBeforeRender", "() => { ... }");
+    return this.subscribePage(this.m_PictureCallbacks, callback, "() => { ... }");
   }
   async screenshot(options = {}) {
     this.bridge.contract.checkRuns(kScreenshot);
@@ -8285,9 +8460,9 @@ var EngineImpl = class {
     const reason = this.m_Running ? `the canvas measures ${this.m_Canvas.clientWidth} x ${this.m_Canvas.clientHeight} CSS pixels. Show it first.` : "the engine does not run. Call engine.run() first, and engine.stop() after the picture.";
     this.m_Screenshots.end(new OpenEngineError("CallOrder", `${kScreenshot} waits for a frame that shows all of the scene, and none comes: ${reason}`));
   }
-  subscribePage(callbacks, callback, call, example) {
-    this.bridge.contract.checkAlive(call);
-    if (typeof callback !== "function") throw invalidValue(call, `a function, such as ${example}`, callback);
+  subscribePage(callbacks, callback, example) {
+    this.bridge.contract.checkAlive(callbacks.call);
+    if (typeof callback !== "function") throw invalidValue(callbacks.call, `a function, such as ${example}`, callback);
     return subscribe(callbacks, callback);
   }
   onControlFrame(callback) {
@@ -8298,7 +8473,7 @@ var EngineImpl = class {
     return () => this.m_AtEnd.delete(callback);
   }
   /**
-   * Sizes the drawing buffer to the canvas's CSS size times the pixel ratio, within the pixel cap.
+   * Sizes the drawing buffer to the canvas's CSS size times the pixel ratio, which is lowered to the pixel cap.
    * A canvas without a size keeps its buffer, and the frames stop until it has one.
    */
   resize() {
@@ -8307,7 +8482,7 @@ var EngineImpl = class {
     const shown2 = width > 0 && height > 0;
     if (shown2) {
       const fitting = Math.sqrt(this.m_MaxDrawingBufferPixels / (width * height));
-      const ratio = Math.min(this.m_Host.devicePixelRatio(), fitting);
+      const ratio = Math.min(this.m_Host.devicePixelRatio(), Math.max(fitting, this.m_LeastPixelRatio));
       this.bridge.check(this.bridge.abi.ge_resize(width, height, ratio), kResize);
     }
     if (shown2 === this.m_CanvasShown) return;
@@ -8374,13 +8549,20 @@ var EngineImpl = class {
     const dt = Math.min(realDt, kLongestStep);
     for (const { callback } of callbacks.list) {
       try {
-        callback?.(dt, realDt);
+        const answer = callback?.(dt, realDt);
+        if (isPromise(answer)) this.sayNoWait(callbacks);
       } catch (error) {
         this.reportFrameError(error);
       }
       if (!this.ticking) return false;
     }
     return true;
+  }
+  /** A page can want an async callback, so it is no error: the console says once what it does. */
+  sayNoWait(callbacks) {
+    if (callbacks.saidNoWait) return;
+    callbacks.saidNoWait = true;
+    this.logWarning(`${callbacks.call} does not wait for a promise: after an await the code runs outside the frame. Load before engine.run(), or start the work without await.`);
   }
   /** The console gets each text once, and engine.describe counts them: one mistake of the page comes 60 times in a second. */
   reportFrameError(error) {
@@ -8827,14 +9009,10 @@ function selectBuild(threads, crossOriginIsolated, blobWorkers) {
   if (!blobWorkers) return { build: "st", reason: `the page may not start the engine's workers. For the threaded build, ${kWorkerHelp}` };
   return { build: "mt", reason: "the page is cross-origin isolated" };
 }
+var kFewestPixels = 1e4;
 function checkDrawingBufferCap(maxDrawingBufferPixels) {
-  if (maxDrawingBufferPixels === void 0) return;
-  if (typeof maxDrawingBufferPixels !== "number" || Number.isNaN(maxDrawingBufferPixels) || maxDrawingBufferPixels <= 0) {
-    throw new OpenEngineError(
-      "InvalidArgument",
-      `maxDrawingBufferPixels takes a number of pixels above 0, or Infinity for no limit (got ${String(maxDrawingBufferPixels)}); leave it out for the default: 1,000,000 on a phone or tablet, no limit elsewhere.`
-    );
-  }
+  if (maxDrawingBufferPixels === void 0 || typeof maxDrawingBufferPixels === "number" && maxDrawingBufferPixels >= kFewestPixels) return;
+  throw invalidValue("Engine.create: maxDrawingBufferPixels", "the count of all pixels of the picture, width times height, from 10,000 on: 650_000 is a good number for a phone, and Infinity is no limit. For half the width and height leave it out and use engine.scene.camera.set(Camera, { renderScale: 0.5 })", maxDrawingBufferPixels);
 }
 function checkCanvas(canvas) {
   if (typeof canvas?.getContext === "function") return;
@@ -8999,7 +9177,7 @@ var kEngineOptions = {
 };
 var kIsTheCanvas = "Use 'canvas', with the <canvas> element.";
 var kBackground2 = "Set it on the scene, before engine.run(): engine.scene.background = 'transparent', or a color.";
-var kPixels = "The picture has the pixels of the screen; 'maxDrawingBufferPixels' limits them.";
+var kPixels2 = "The picture follows the pixels of the screen. For half the width and height use engine.scene.camera.set(Camera, { renderScale: 0.5 }). 'maxDrawingBufferPixels' limits the count of all pixels, and Infinity there gives each pixel of the screen.";
 var kSaves2 = "Use 'saves'.";
 var kKeepsSaves = "The browser keeps the saves of a game by itself; 'saves' gives them a name of their own.";
 var kEngineInstead = {
@@ -9012,8 +9190,8 @@ var kEngineInstead = {
   saveKey: kSaves2,
   storage: kKeepsSaves,
   persist: kKeepsSaves,
-  pixelRatio: kPixels,
-  dpr: kPixels,
+  pixelRatio: kPixels2,
+  dpr: kPixels2,
   antialias: "The edges are smooth already: scene.camera.set(Camera, { antiAliasing: 'Off' }) switches that off."
 };
 var Engine = {
@@ -9050,13 +9228,14 @@ var kOverGround = 0.5;
 var kSameAngle = 0.1;
 var g_Controlled = /* @__PURE__ */ new WeakMap();
 var g_PageAngles = new Float64Array(3);
+var kSwitch = { expected: "true or false", takes: (value) => typeof value === "boolean" };
 var isNumber = (value) => typeof value === "number" && !Number.isNaN(value);
 var kGestureSpeed = { expected: "a finite number, 1 by default, 0 for off and below 0 for the other way", takes: Number.isFinite };
 function checkSetting({ expected, takes }, what, value) {
   if (!takes(value)) throw invalidValue(what, expected, value);
 }
 function defineSettings(type, kind, rules, cameraOf) {
-  for (const [name, rule] of Object.entries(rules)) {
+  for (const [name, rule] of Object.entries({ enabled: kSwitch, ...rules })) {
     Object.defineProperty(type.prototype, name, {
       get() {
         return cameraOf(this).settings[name];
@@ -9108,10 +9287,15 @@ var ControlledCamera = class {
   /** The page gave the time of this frame with update(dt). */
   m_HasPageTime = false;
   m_IsReleased = false;
-  m_IsIdle = false;
+  /** Another camera has the picture, the pointer and the keys. */
+  m_IsUnseen = false;
+  /** The last call or frame made no step. */
+  m_HasRested = false;
+  /** The page held the controls since they read the place of the camera. */
+  m_WasHeld = false;
   /**
    * Takes `entity` for controls that move it in `step` and end with `end`. Controls that the visitor moves give `rest`: they
-   * wait while another camera draws, and hear of it there.
+   * wait while another camera draws too, and hear there that they wait.
    */
   constructor(kind, entity, settings, step, end, rest = null) {
     const owned = g_Controlled.get(entity);
@@ -9119,7 +9303,7 @@ var ControlledCamera = class {
       throw new OpenEngineError("CallOrder", `This camera has ${owned} already, and two of them would move it against each other. Use the first ones, or end them with dispose() before.`);
     }
     this.entity = entity;
-    this.settings = { ...settings };
+    this.settings = { ...settings, enabled: true };
     this.lens = componentView(entity.component("Camera"), entity);
     this.m_Kind = kind;
     this.m_Step = step;
@@ -9138,9 +9322,17 @@ var ControlledCamera = class {
     for (const detach of this.m_Detach) detach();
     return true;
   }
-  /** The controls wait: another camera has the picture, the pointer and the keys. */
+  /** The controls wait: the page holds them, or another camera draws. */
   get isIdle() {
-    return this.m_IsIdle;
+    return this.m_IsUnseen || this.isHeld;
+  }
+  /** The page has the camera, the pointer and the keys: `enabled` is false. */
+  get isHeld() {
+    return this.settings.enabled === false;
+  }
+  /** The page held the controls since the last takePosition(), so the lens can be another one too. */
+  get wasHeld() {
+    return this.m_WasHeld;
   }
   /** Throws after release(): nothing brings a later write to the camera. */
   checkLive() {
@@ -9157,7 +9349,7 @@ var ControlledCamera = class {
       if (!isNumber(dt) || dt < 0) throw invalidValue("controls.update", "the seconds that passed, 0 or more", dt);
       this.m_HasPageTime = true;
     }
-    this.m_Step(dt ?? 0);
+    this.stepOrRest(dt ?? 0, this.isHeld);
   }
   /** The step of the engine's frame. The time of a frame counts once. */
   followFrame(dt) {
@@ -9165,17 +9357,28 @@ var ControlledCamera = class {
       this.m_End();
       return;
     }
-    const seconds = this.m_HasPageTime ? 0 : dt, wasIdle = this.m_IsIdle, { entity } = this;
+    const seconds = this.m_HasPageTime ? 0 : dt, { entity } = this;
     this.m_HasPageTime = false;
-    this.m_IsIdle = this.m_Rest !== null && this.hasLens && !entity.owner.draws(entity.engineId);
-    if (!this.m_IsIdle) this.m_Step(seconds);
-    else if (!wasIdle) this.m_Rest();
+    this.m_IsUnseen = this.m_Rest !== null && this.hasLens && !entity.owner.draws(entity.engineId);
+    this.stepOrRest(seconds, this.isIdle);
   }
-  /** Whether the page wrote a position since the controls did: `position` has it from now on. */
+  stepOrRest(dt, rests) {
+    const hasRested = this.m_HasRested;
+    this.m_HasRested = rests;
+    if (this.isHeld) this.m_WasHeld = true;
+    if (!rests) this.m_Step(dt);
+    else if (!hasRested) this.m_Rest?.();
+  }
+  /**
+   * Whether the controls go on from where the camera stands: the page wrote a position since they did, or it held them.
+   * `position` has the place from now on.
+   */
   takePosition() {
-    const position = this.entity.pose.position(), written = this.position;
-    if (position[0] === written[0] && position[1] === written[1] && position[2] === written[2]) return false;
+    const { pose } = this.entity, position = pose.position(), written = this.position;
+    if (!this.m_WasHeld && position[0] === written[0] && position[1] === written[1] && position[2] === written[2]) return false;
     copyThree(position, written);
+    if (this.m_WasHeld) copyThree(pose.angles(), this.m_Angles);
+    this.m_WasHeld = false;
     return true;
   }
   /**
@@ -9430,7 +9633,7 @@ var FlyControlsImpl = class _FlyControlsImpl {
   }
   constructor(camera, element) {
     const entity = requireCamera("FlyControls", camera), surface = requireElement("FlyControls", element, entity);
-    this.#camera = new ControlledCamera("FlyControls", entity, kSettings, (dt) => this.#step(dt), () => this.dispose(), () => this.#gestures.leaveToBrowser());
+    this.#camera = new ControlledCamera("FlyControls", entity, kSettings, (dt) => this.#step(dt), () => this.dispose(), () => this.#rest());
     this.#input = entity.owner.input;
     this.#gestures = new PointerGestures(surface, {
       shiftPans: false,
@@ -9467,6 +9670,12 @@ var FlyControlsImpl = class _FlyControlsImpl {
     this.#gestures.leaveToBrowser();
     this.#look();
     this.#fly(dt);
+  }
+  /** The controls wait from now on, and nothing of an earlier drag, pan, wheel or pinch goes on after that. */
+  #rest() {
+    this.#gestures.leaveToBrowser();
+    this.#noseDown = this.#turn = 0;
+    this.#way.fill(0);
   }
   #look() {
     if (this.#noseDown === 0 && this.#turn === 0) return;
@@ -9515,11 +9724,10 @@ var kFreePointer = "A drag turns the camera: the controls leave the pointer on t
 var kNoDelay = "The camera turns and flies with the visitor, without a delay.";
 closeNames(FlyControlsImpl, {
   tag: "FlyControls",
-  members: { speed: true, boost: true, lookSpeed: true, update: "controls.update()", dispose: "controls.dispose()" },
+  members: { enabled: true, speed: true, boost: true, lookSpeed: true, update: "controls.update()", dispose: "controls.dispose()" },
   nameOf: () => "FlyControls",
   ownValue: () => "Keep the page's own values in its own variables.",
   instead: {
-    enabled: "Set speed and lookSpeed to 0 to hold the controls, or end them with dispose().",
     movementSpeed: kFlySpeed,
     moveSpeed: kFlySpeed,
     rollSpeed: "The camera stays level.",
@@ -9543,16 +9751,17 @@ var kElevation = 20;
 var kRoom = 2.5;
 var kDistanceOfNothing = 5;
 var kHeightOfNothing = 2;
-var kDamping = 0.25;
+var kSmoothing = 0.25;
 var kBehind = 180;
 var kOptions2 = { distance: true, height: true };
 var kPlaced = "Use 'distance' and 'height': the camera stands behind the target.";
-var kOptionsInstead = { offset: kPlaced, damping: "Set it on the controls: controls.damping = 0.25." };
+var kSmoothingLater = "Set it on the controls: controls.smoothing = 0.25.";
+var kOptionsInstead = { offset: kPlaced, smoothing: kSmoothingLater, damping: kSmoothingLater };
 var kTurnAdvice = "End the controls with dispose() before something else turns the camera.";
 var kSettingRules2 = {
   distance: { expected: "a number of meters above 0", takes: (value) => Number.isFinite(value) && value > 0 },
   height: { expected: "a finite number of meters", takes: Number.isFinite },
-  damping: { expected: "a number of seconds, 0 or more, where 0 is no smoothing", takes: (value) => Number.isFinite(value) && value >= 0 }
+  smoothing: { expected: "a number of seconds, 0 or more, where 0 is no smoothing", takes: (value) => Number.isFinite(value) && value >= 0 }
 };
 var g_Target2 = new Float64Array(3);
 var g_Front2 = new Float64Array(3);
@@ -9590,7 +9799,7 @@ var FollowControlsImpl = class _FollowControlsImpl {
     const { distance, height } = options;
     if (distance !== void 0) checkSetting(kSettingRules2.distance, "FollowControls: distance", distance);
     if (height !== void 0) checkSetting(kSettingRules2.height, "FollowControls: height", height);
-    const settings = { distance: kDistanceOfNothing, height: kHeightOfNothing, damping: kDamping };
+    const settings = { distance: kDistanceOfNothing, height: kHeightOfNothing, smoothing: kSmoothing };
     this.#target = followed;
     this.#camera = new ControlledCamera("FollowControls", entity, settings, (dt) => this.#step(dt), () => this.dispose());
     this.#fitTarget();
@@ -9625,7 +9834,7 @@ var FollowControlsImpl = class _FollowControlsImpl {
     this.#readTarget();
     const isPlaced = this.#camera.takePosition();
     if (isPlaced) this.#takePlace();
-    const left = this.damping === 0 || this.#isNew && !isPlaced ? 0 : Math.exp(-dt / this.damping);
+    const left = this.smoothing === 0 || this.#isNew && !isPlaced ? 0 : Math.exp(-dt / this.smoothing);
     this.#isNew = false;
     this.#heading = this.#back + nearestTurn(this.#heading - this.#back, 0) * left;
     this.#level = this.distance + (this.#level - this.distance) * left;
@@ -9657,7 +9866,7 @@ var FollowControlsImpl = class _FollowControlsImpl {
     this.#level = Math.sqrt(x * x + z * z);
     this.#above = position[1] - g_Target2[1];
   }
-  /** Lifts the camera out of the land, which rises behind a target that goes down a slope. It comes down in the damping time. */
+  /** Lifts the camera out of the land, which rises behind a target that goes down a slope. It comes down in the time of `smoothing`. */
   #stayOverGround() {
     if (!this.#camera.readGroundHeight(g_Point5, g_Ground)) return;
     const lowest = g_Ground[0] + kOverGround;
@@ -9680,11 +9889,10 @@ var FollowControlsImpl = class _FollowControlsImpl {
 var kOtherTarget = "End these controls with dispose(), and make new ones: new FollowControls(scene.camera, car).";
 closeNames(FollowControlsImpl, {
   tag: "FollowControls",
-  members: { distance: true, height: true, damping: true, update: "controls.update()", dispose: "controls.dispose()" },
+  members: { enabled: true, distance: true, height: true, smoothing: true, update: "controls.update()", dispose: "controls.dispose()" },
   nameOf: () => "FollowControls",
   ownValue: () => "Keep the page's own values in its own variables.",
   instead: {
-    enabled: "End the controls with dispose() to hold the camera.",
     target: kOtherTarget,
     follow: kOtherTarget,
     setTarget: kOtherTarget,
@@ -9692,8 +9900,8 @@ closeNames(FollowControlsImpl, {
     position: kPlaced,
     heading: kPlaced,
     elevation: kPlaced,
-    dampingFactor: "Use 'damping', in seconds.",
-    smoothing: "Use 'damping', in seconds.",
+    damping: "Use 'smoothing', in seconds.",
+    dampingFactor: "Use 'smoothing', in seconds.",
     lookAt: "The camera looks at the middle of the target. Follow an entity at another place: scene.create({ parent: car, position: [0, 2, 0] })."
   }
 });
@@ -9739,7 +9947,6 @@ var kSettings2 = {
   panSpeed: 1,
   autoRotate: 0
 };
-var kSwitch = { expected: "true or false", takes: (value) => typeof value === "boolean" };
 var kElevationLimit = { expected: "a number of degrees", takes: isNumber };
 var kSettingRules3 = {
   minDistance: { expected: "a number of meters, 0 or more", takes: (value) => isNumber(value) && value >= 0 && value < Infinity },
@@ -9756,6 +9963,7 @@ var kSettingRules3 = {
   panSpeed: kGestureSpeed,
   autoRotate: { expected: "degrees per second, such as 20, or 0 for off", takes: Number.isFinite }
 };
+var kLimits = [["minDistance", "maxDistance"], ["minElevation", "maxElevation"]];
 function wayAhead(time) {
   return (1 - time) * (1 - time) * (1 + 2 * time);
 }
@@ -9781,13 +9989,15 @@ var OrbitControlsImpl = class _OrbitControlsImpl {
   /** How long the move of `frame` takes; 0 while none runs. */
   #moveSeconds = 0;
   #movePassed = 0;
-  /** No frame has drawn the move yet: it starts where the camera is, whatever the page writes before that. */
+  /** No step has made the move yet: it starts where the camera is, whatever the page writes before that. */
   #isNewMove = false;
   /** The height of the picture at 1 m, in meters. Gestures read it here, because an event makes no call of the engine. */
   #pictureHeight = 0;
   // a number from the start: a member that begins as undefined takes an object for each number later
   /** Without perspective the camera stands no nearer than this, in meters: a zoom would take it into what it shows. */
   #standoff = 0;
+  /** The lower limits that the console has a line for. */
+  #saidLimits = /* @__PURE__ */ new Set();
   static {
     defineSettings(_OrbitControlsImpl, "OrbitControls", kSettingRules3, (controls) => controls.#camera);
   }
@@ -9797,8 +10007,7 @@ var OrbitControlsImpl = class _OrbitControlsImpl {
     this.#pictureHeight = this.#camera.pictureHeight();
     this.#standAt(this.#camera.position, this.#goal);
     this.#standoff = this.#goal[kDistance];
-    const { lens } = this.#camera;
-    if (this.#camera.isFlat && lens.orthographicSize > 0) this.#goal[kDistance] = lens.orthographicSize / this.#pictureHeight;
+    this.#goal[kDistance] = this.#distanceOfLens(this.#standoff);
     this.#known.set(this.#goal);
     this.#gestures = new PointerGestures(surface, {
       shiftPans: true,
@@ -9810,7 +10019,7 @@ var OrbitControlsImpl = class _OrbitControlsImpl {
       pan: (dx, dy) => this.#pan(dx, dy),
       zoom: (eFolds) => this.#zoom(eFolds)
     });
-    entity.lookTarget = () => [this.#target.x, this.#target.y, this.#target.z];
+    entity.lookTarget = () => this.enabled ? [this.#target.x, this.#target.y, this.#target.z] : null;
   }
   frame(target, view = {}) {
     this.#checkLive();
@@ -9836,11 +10045,8 @@ var OrbitControlsImpl = class _OrbitControlsImpl {
     this.#goal[kDistance] = distance;
     this.#moveSeconds = seconds;
     this.#movePassed = 0;
-    this.#isNewMove = seconds > 0;
-    if (seconds === 0) {
-      this.#ahead.fill(0);
-      this.update();
-    }
+    this.#isNewMove = true;
+    if (seconds === 0) this.update();
     return this;
   }
   update(dt) {
@@ -9849,6 +10055,7 @@ var OrbitControlsImpl = class _OrbitControlsImpl {
   #step(dt) {
     this.#gestures.leaveToBrowser();
     this.#pictureHeight = this.#camera.pictureHeight();
+    this.#compareLimits();
     this.#takeCamera();
     this.#goal[kHeading] += this.autoRotate * dt;
     this.#takeWrites();
@@ -9907,26 +10114,41 @@ var OrbitControlsImpl = class _OrbitControlsImpl {
     pose[kElevation2] = Math.asin(Math.max(-1, Math.min(1, y / meters))) / kRadiansPerDegree;
     pose[kDistance] = meters;
   }
+  /** Without perspective the size of the picture says how near the camera is, and not its place, which is `meters` away. */
+  #distanceOfLens(meters) {
+    const { lens, isFlat } = this.#camera;
+    return isFlat && lens.orthographicSize > 0 ? lens.orthographicSize / this.#camera.pictureHeight() : meters;
+  }
   /**
    * Takes over a camera that the page moved: it stands there now, and the controls go on from its place around their
-   * target. A move of `frame` that no frame has drawn yet starts there, and any other one ends.
+   * target. A move of `frame` that no step has made yet starts there, and any other one ends.
    */
   #takeCamera() {
+    const { wasHeld } = this.#camera;
     if (!this.#camera.takePosition()) return;
     const goal = this.#goal, known = this.#known, from = this.#isNewMove ? known : goal;
     g_Pose.set(from);
     this.#standAt(this.#camera.position, g_Pose);
     const meters = g_Pose[kDistance];
-    if (this.#camera.isFlat) g_Pose[kDistance] = from[kDistance];
+    if (this.#camera.isFlat) g_Pose[kDistance] = wasHeld ? this.#distanceOfLens(meters) : from[kDistance];
     if (this.#isNewMove) {
       known.set(g_Pose);
-      this.#standoff = Math.max(this.#standoff, meters);
+      if (this.#moveSeconds > 0) this.#standoff = Math.max(this.#standoff, meters);
     } else {
       for (let i = 0; i < kPoseNumbers; ++i) if (goal[i] === known[i]) goal[i] = g_Pose[i];
       known.set(goal);
       this.#standoff = meters;
     }
     this.#ahead.fill(0);
+  }
+  /** Says once for each pair of limits that the lower one is above the other: no gesture changes the value then. */
+  #compareLimits() {
+    for (let i = 0; i < kLimits.length; ++i) {
+      const lower = kLimits[i][0], upper = kLimits[i][1];
+      if (this[lower] <= this[upper] || this.#saidLimits.has(lower)) continue;
+      this.#saidLimits.add(lower);
+      this.#camera.entity.owner.logWarning(`OrbitControls.${lower} is ${this[lower]} and ${upper} is ${this[upper]}, so the camera stays at ${lower} and no gesture changes that. Give ${upper} the higher number.`);
+    }
   }
   #withinDistances(meters) {
     return Math.max(kNearestDistance, this.minDistance, Math.min(this.maxDistance, meters));
@@ -9957,7 +10179,9 @@ var OrbitControlsImpl = class _OrbitControlsImpl {
       ahead[i] = isNewMove ? way : way > 0 ? Math.max(0, Math.min(ahead[i], way)) : Math.min(0, Math.max(ahead[i], way));
       known[i] = goal[i];
     }
-    if (isNewMove) ahead[kHeading] = nearestTurn(ahead[kHeading], 0);
+    if (!isNewMove) return;
+    if (this.#moveSeconds === 0) ahead.fill(0);
+    else ahead[kHeading] = nearestTurn(ahead[kHeading], 0);
   }
   /** Goes the part of the way ahead that `dt` seconds are for: a move takes its time for it, and a gesture has the damping. */
   #goAhead(dt) {
@@ -10053,6 +10277,7 @@ var kNoEvents = "The controls have no events: listen on the canvas for 'pointerd
 closeNames(OrbitControlsImpl, {
   tag: "OrbitControls",
   members: {
+    enabled: true,
     target: true,
     distance: true,
     heading: true,
@@ -10077,7 +10302,6 @@ closeNames(OrbitControlsImpl, {
   nameOf: () => "OrbitControls",
   ownValue: () => "Keep the page's own values in its own variables.",
   instead: {
-    enabled: "Set enableRotate, enableZoom and enablePan to false to hold the controls, or end them with dispose().",
     damping: "Use 'dampingFactor', the part of the way in 1/60 s.",
     autoRotateSpeed: "Use 'autoRotate', in degrees per second.",
     lookAt: "Set 'target', or call 'frame'.",

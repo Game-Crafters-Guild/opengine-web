@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An island in the sea</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #0e1218; color: #f4f1ea; font: 15px/1.4 system-ui, sans-serif }
+  canvas { display: block; width: 100vw; height: 100dvh }
+  #cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #26303d, #0e1218 70%); transition: opacity 0.8s }
+  #cover p { margin: 0; max-width: 34em } #cover progress { width: 220px; height: 4px; accent-color: #ffb861 }
+  #cover.gone { opacity: 0; pointer-events: none } #cover.error progress { display: none }
+  form { position: fixed; left: 16px; bottom: 16px; box-sizing: border-box; width: 330px; max-height: calc(100dvh - 32px); overflow: auto; padding: 14px 18px;
+    border: 1px solid #ffffff1f; border-radius: 16px; background: #0e1218a6; backdrop-filter: blur(14px); accent-color: #ffb861 }
+  summary { min-height: 36px; line-height: 36px; cursor: pointer } h1 { display: inline; font-size: 18px; font-weight: 600 }
+  form [name=copy] { position: absolute; top: 14px; right: 18px }
+  form p { margin: 2px 0 6px; color: #cfcac0 } fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } fieldset:disabled, button[disabled] { opacity: 0.5 }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px } output { margin-left: auto; font-variant-numeric: tabular-nums }
+  input[type=range] { width: 150px } input[type=checkbox] { width: 20px; height: 20px }
+  select, button { min-height: 36px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 9px; background: #ffffff14; color: inherit; font: inherit }
+  option { color: black } textarea { box-sizing: border-box; width: 100%; height: 90px }
+  @media (max-width: 600px) { form { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 33dvh; padding: 8px 14px } form [name=copy] { top: 8px; right: 14px } }
+</style>
+<canvas></canvas>
+<div id="cover"><p>Loading the engine</p><progress></progress></div>
+<form><details open>
+  <summary><h1>The sea</h1></summary>
+  <button type="button" name="copy" disabled>Copy this page</button>
+  <p>Sink the island, calm the waves, or dive and look at the sea from below.</p>
+  <textarea name="source" readonly hidden></textarea>
+  <fieldset disabled>
+    <label>Island <output name="height"></output> <input type="range" name="land" min="60" max="340" step="5" value="260"></label>
+    <label>Waves <output name="size"></output> <input type="range" name="waves" min="0" max="2" step="0.1" value="1"></label>
+    <label>Color <select name="color"><option value="#3f4b7c">Ocean blue<option value="teal">Teal<option value="#0b3d2e">Green<option value="#141414">Black</select></label>
+    <label><button type="button" name="dive">Dive</button></label>
+  </fieldset>
+</details></form>
+<script>
+  // The frame of the demo: the cover, what goes wrong, and the button. A page of your own does not need it.
+  const form = document.querySelector('form'), cover = document.querySelector('#cover');
+  const say = (text, state = '') => {
+    cover.firstElementChild.textContent = text;
+    cover.className = state;   // 'gone' shows the picture
+    form.querySelector('fieldset').disabled = state !== 'gone';
+  };
+  const onProgress = ({ loaded, total }) => {
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
+    say('Starting the engine');
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
+  };
+  const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
+  const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
+  addEventListener('unhandledrejection', ({ reason }) => onFailure(reason));
+  addEventListener('error', ({ error, target }) => {   // the page's script ended, or the package did not load
+    if (error || target !== window) onFailure(error ?? new Error('The package did not load. Is there a network?'));
+  }, true);
+  let page;
+  fetch(location.href).then((answer) => answer.text()).then((text) => { page = text; form.copy.disabled = false; },
+    () => { form.copy.title = 'This page is a file on your disk already'; });
+  form.copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(page);
+      form.copy.textContent = 'Copied';
+    } catch {   // the browser refuses the clipboard: a copy by hand
+      form.source.value = page;
+      form.source.hidden = false;
+      form.source.select();
+    }
+  };
+</script>
+<script type="module">
+  import { Camera, Engine, OceanSurface, OceanWaveSpectrum, OrbitControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.31-alpha.1/openengine.mjs';
+
+  const engine = await Engine.create({ canvas: document.querySelector('canvas'), onProgress, onError });
+  const { scene } = engine;
+  globalThis.engine = engine;   // for the console: engine.describe() says what the page shows
+
+  // A mountain with its top at height 0. The level of the sea is below that, and the land above it is the island.
+  await scene.createTerrain({ relief: 'Mountain', seed: 3 });
+  const sea = scene.createSea();
+  // The water as the camera sees it below the surface: its color, and how much red, green and blue it takes away for each meter.
+  sea.set(OceanSurface, { underwaterColors: true, underwaterColor: [0.02, 0.13, 0.17], underwaterFogDensity: [0.35, 0.09, 0.07] });
+
+  const controls = new OrbitControls(scene.camera);
+  Object.assign(controls, { heading: 235, elevation: 4, distance: 60, minElevation: 1, maxElevation: 40, maxDistance: 200 });
+  controls.target.set(-850, 0, -700);
+  scene.camera.set(Camera, { fovY: 45, autoExposureSpeedUp: 4 });   // the camera adapts fast under the water
+  // An upright screen gets a wider lens and a look further down, with the scene above the panel.
+  const { fovY } = scene.camera.get(Camera), isUpright = innerHeight > innerWidth;
+  if (isUpright) { scene.camera.set(Camera, { fovY: 4 / 3 * fovY }); controls.elevation += fovY / 5; controls.target.y -= controls.distance * fovY / 315; }
+
+  const { elevation } = controls, { y } = controls.target;
+  let isBelow = false;
+  const apply = () => {
+    const level = -form.land.valueAsNumber;
+    sea.position.y = level;
+    sea.set(OceanWaveSpectrum, { multiplier: form.waves.valueAsNumber });
+    sea.set(OceanSurface, { deepColor: form.color.value });
+    scene.sky.timeOfDay = isBelow ? 13 : 17.4;   // a low sun does not reach under the water
+    // The camera goes with the water. A dive goes to the slope of the island, where the water is 4 m deep.
+    let x = -850;
+    while (isBelow && scene.heightAt(x, 0.8235 * x) < level - 4) x += 1;
+    controls.target.set(x, isBelow ? level - 3 : level + y, 0.8235 * x);
+    form.height.value = `${-level} m`;
+    form.size.value = `${Math.round(100 * form.waves.valueAsNumber)} %`;
+  };
+  form.oninput = apply;
+  form.dive.onclick = async () => {
+    isBelow = !isBelow;
+    form.dive.textContent = isBelow ? 'Come up' : 'Dive';
+    Object.assign(controls, isBelow ? { minElevation: -60, elevation: -5, maxElevation: 10, distance: 9 } : { maxElevation: 40, elevation, minElevation: 1, distance: 60 });
+    apply();
+    say('Going into the water');
+    await engine.whenReady();   // the first dive builds the view under the water
+    say('', 'gone');
+  };
+  apply();
+
+  engine.run();
+  await engine.whenReady();
+  say('', 'gone');
+</script>
+</html>

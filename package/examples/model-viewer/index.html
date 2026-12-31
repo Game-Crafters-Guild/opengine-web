@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Model viewer</title>
+<link rel="icon" href="data:,">
 <!-- Cross-origin isolation for the threaded build on hosts that cannot set headers: the
      service worker adds them; the first visit reloads once. -->
 <script src="../../coi-serviceworker.js"></script>
@@ -12,8 +13,8 @@
 <link rel="stylesheet" href="panel.css">
 </head>
 <body>
-<!-- The download bar along the top edge, and the status over the canvas until the first frame
-     draws: both show whatever the viewport and whether the panel is open. -->
+<!-- The download bar along the top edge, and the status over the canvas until the first complete
+     picture: both show whatever the viewport and whether the panel is open. -->
 <progress class="download" hidden></progress>
 <canvas></canvas>
 <p class="canvas-status">Loading the engine...</p>

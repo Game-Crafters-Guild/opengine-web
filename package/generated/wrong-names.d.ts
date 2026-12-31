@@ -23,7 +23,7 @@ declare module '../openengine.js' {
         /** @deprecated */ userData?: Instead<"Use 'data'.">;
         /** @deprecated */ transform?: Instead<"Use 'position', 'rotation' and 'scale' of the entity itself.">;
         /** @deprecated */ getObjectByName?: Instead<"Use 'find'.">;
-        /** @deprecated */ attach?: Instead<"Set child.parent = entity.">;
+        /** @deprecated */ attach?: Instead<"Set child.parent = entity. Its position, rotation and scale then count from there, so write them again when it must stay where it is.">;
         /** @deprecated */ addChild?: Instead<"Set child.parent = entity.">;
         /** @deprecated */ setParent?: Instead<"Set child.parent = entity.">;
         /** @deprecated */ removeFromParent?: Instead<"Set entity.parent = null.">;
@@ -53,8 +53,8 @@ declare module '../openengine.js' {
         /** @deprecated */ fovY?: Instead<"The lens is a component: entity.set(Camera, { fovY: 40, nearZ: 0.1, farZ: 500 }).">;
         /** @deprecated */ near?: Instead<"The lens is a component: entity.set(Camera, { fovY: 40, nearZ: 0.1, farZ: 500 }).">;
         /** @deprecated */ far?: Instead<"The lens is a component: entity.set(Camera, { fovY: 40, nearZ: 0.1, farZ: 500 }).">;
-        /** @deprecated */ light?: Instead<"The values of a lamp are in its component: entity.set(Light, { type: 'Point', intensity: 800 }).">;
-        /** @deprecated */ intensity?: Instead<"The values of a lamp are in its component: entity.set(Light, { type: 'Point', intensity: 800 }).">;
+        /** @deprecated */ light?: Instead<"The values of a lamp are in its component: entity.set(Light, { type: 'Point', intensity: 2_000_000 }).">;
+        /** @deprecated */ intensity?: Instead<"The values of a lamp are in its component: entity.set(Light, { type: 'Point', intensity: 2_000_000 }).">;
         /** @deprecated */ antiAliasing?: Instead<"It is in the component of the camera: scene.camera.set(Camera, { antiAliasing: 'TAA' }).">;
         /** @deprecated */ antialias?: Instead<"It is in the component of the camera: scene.camera.set(Camera, { antiAliasing: 'TAA' }).">;
         /** @deprecated */ msaa?: Instead<"It is in the component of the camera: scene.camera.set(Camera, { antiAliasing: 'TAA' }).">;
@@ -155,9 +155,13 @@ declare module '../openengine.js' {
         /** @deprecated */ onUpdate?: Instead<"Use 'onFrame'.">;
         /** @deprecated */ loop?: Instead<"Use 'onFrame'.">;
         /** @deprecated */ requestAnimationFrame?: Instead<"Use 'onFrame'.">;
+        /** @deprecated */ time?: Instead<"Add up the first value of engine.onFrame((dt) => ...).">;
+        /** @deprecated */ clock?: Instead<"Add up the first value of engine.onFrame((dt) => ...).">;
+        /** @deprecated */ elapsedTime?: Instead<"Add up the first value of engine.onFrame((dt) => ...).">;
+        /** @deprecated */ deltaTime?: Instead<"It is the first value of engine.onFrame((dt) => ...).">;
         /** @deprecated */ resize?: Instead<"The engine follows the size of the canvas.">;
         /** @deprecated */ setSize?: Instead<"The engine follows the size of the canvas.">;
-        /** @deprecated */ setPixelRatio?: Instead<"Give maxDrawingBufferPixels to Engine.create.">;
+        /** @deprecated */ setPixelRatio?: Instead<"For half the width and height use engine.scene.camera.set(Camera, { renderScale: 0.5 }). 'maxDrawingBufferPixels' of Engine.create limits the count of all pixels, and Infinity there gives each pixel of the screen.">;
         /** @deprecated */ capture?: Instead<"Use 'screenshot'.">;
         /** @deprecated */ toBlob?: Instead<"Use 'screenshot'.">;
         /** @deprecated */ toDataURL?: Instead<"Use 'screenshot'.">;
@@ -259,7 +263,6 @@ declare module '../openengine.js' {
     }
 
     interface OrbitControls {
-        /** @deprecated */ enabled?: Instead<"Set enableRotate, enableZoom and enablePan to false to hold the controls, or end them with dispose().">;
         /** @deprecated */ damping?: Instead<"Use 'dampingFactor', the part of the way in 1/60 s.">;
         /** @deprecated */ autoRotateSpeed?: Instead<"Use 'autoRotate', in degrees per second.">;
         /** @deprecated */ lookAt?: Instead<"Set 'target', or call 'frame'.">;
@@ -286,7 +289,6 @@ declare module '../openengine.js' {
     }
 
     interface FlyControls {
-        /** @deprecated */ enabled?: Instead<"Set speed and lookSpeed to 0 to hold the controls, or end them with dispose().">;
         /** @deprecated */ movementSpeed?: Instead<"Use 'speed', in meters a second.">;
         /** @deprecated */ moveSpeed?: Instead<"Use 'speed', in meters a second.">;
         /** @deprecated */ rollSpeed?: Instead<"The camera stays level.">;
@@ -304,7 +306,6 @@ declare module '../openengine.js' {
     }
 
     interface FollowControls {
-        /** @deprecated */ enabled?: Instead<"End the controls with dispose() to hold the camera.">;
         /** @deprecated */ target?: Instead<"End these controls with dispose(), and make new ones: new FollowControls(scene.camera, car).">;
         /** @deprecated */ follow?: Instead<"End these controls with dispose(), and make new ones: new FollowControls(scene.camera, car).">;
         /** @deprecated */ setTarget?: Instead<"End these controls with dispose(), and make new ones: new FollowControls(scene.camera, car).">;
@@ -312,8 +313,8 @@ declare module '../openengine.js' {
         /** @deprecated */ position?: Instead<"Use 'distance' and 'height': the camera stands behind the target.">;
         /** @deprecated */ heading?: Instead<"Use 'distance' and 'height': the camera stands behind the target.">;
         /** @deprecated */ elevation?: Instead<"Use 'distance' and 'height': the camera stands behind the target.">;
-        /** @deprecated */ dampingFactor?: Instead<"Use 'damping', in seconds.">;
-        /** @deprecated */ smoothing?: Instead<"Use 'damping', in seconds.">;
+        /** @deprecated */ damping?: Instead<"Use 'smoothing', in seconds.">;
+        /** @deprecated */ dampingFactor?: Instead<"Use 'smoothing', in seconds.">;
         /** @deprecated */ lookAt?: Instead<"The camera looks at the middle of the target. Follow an entity at another place: scene.create({ parent: car, position: [0, 2, 0] }).">;
     }
 
@@ -367,6 +368,7 @@ declare module '../openengine.js' {
         /** @deprecated */ shadow?: Instead<"Use 'castsShadows' and 'shadowMapSize'.">;
         /** @deprecated */ mapSize?: Instead<"Use 'shadowMapSize'.">;
         /** @deprecated */ shadowResolution?: Instead<"Use 'shadowMapSize'.">;
+        /** @deprecated */ shadowDistance?: Instead<"Call scene.effects.set(ShadowSettingsEffect, { maxShadowDistance: 40 }), in meters.">;
         /** @deprecated */ brightness?: Instead<"Use 'intensity', in lux.">;
         /** @deprecated */ visible?: Instead<"Use 'enabled'.">;
     }
@@ -414,8 +416,8 @@ declare module '../openengine.js' {
         /** @deprecated */ saveKey?: Instead<"Use 'saves'.">;
         /** @deprecated */ storage?: Instead<"The browser keeps the saves of a game by itself; 'saves' gives them a name of their own.">;
         /** @deprecated */ persist?: Instead<"The browser keeps the saves of a game by itself; 'saves' gives them a name of their own.">;
-        /** @deprecated */ pixelRatio?: Instead<"The picture has the pixels of the screen; 'maxDrawingBufferPixels' limits them.">;
-        /** @deprecated */ dpr?: Instead<"The picture has the pixels of the screen; 'maxDrawingBufferPixels' limits them.">;
+        /** @deprecated */ pixelRatio?: Instead<"The picture follows the pixels of the screen. For half the width and height use engine.scene.camera.set(Camera, { renderScale: 0.5 }). 'maxDrawingBufferPixels' limits the count of all pixels, and Infinity there gives each pixel of the screen.">;
+        /** @deprecated */ dpr?: Instead<"The picture follows the pixels of the screen. For half the width and height use engine.scene.camera.set(Camera, { renderScale: 0.5 }). 'maxDrawingBufferPixels' limits the count of all pixels, and Infinity there gives each pixel of the screen.">;
         /** @deprecated */ antialias?: Instead<"The edges are smooth already: scene.camera.set(Camera, { antiAliasing: 'Off' }) switches that off.">;
     }
 
@@ -433,7 +435,8 @@ declare module '../openengine.js' {
 
     interface FollowOptions {
         /** @deprecated */ offset?: Instead<"Use 'distance' and 'height': the camera stands behind the target.">;
-        /** @deprecated */ damping?: Instead<"Set it on the controls: controls.damping = 0.25.">;
+        /** @deprecated */ smoothing?: Instead<"Set it on the controls: controls.smoothing = 0.25.">;
+        /** @deprecated */ damping?: Instead<"Set it on the controls: controls.smoothing = 0.25.">;
     }
 
     interface FrameOptions {

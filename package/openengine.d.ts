@@ -10,8 +10,9 @@
 
 // The names that people try and that no object has: the compiler prints what to write instead.
 import './generated/wrong-names.js';
+import type { Light } from './generated/components.js';
 
-// The components that work on a page. generated/components.d.ts has every component of the engine.
+// The components that work on a page: each one that generated/components.d.ts has.
 export {
     AmbientOcclusionEffect, BloomEffect, BoneSocket, Camera, ChromaticAberrationEffect, ColorFilterEffect, ColorGradeEffect, ContrastAdaptiveSharpenEffect,
     CrtEffect, CubeLutEffect, DDGIVolume, DebandEffect, DepthOfFieldEffect, ExposureAdjustmentEffect, FastBlurEffect, FilmSimulationEffect,
@@ -112,7 +113,9 @@ export type QuaternionInput = Vec4Input;
 /**
  * A color as a page gives it. A CSS color (`'red'`, `'#ff8800'`, `'rgb(255 136 0)'`, `'hsl(32 100% 50%)'`) and a number
  * (`0xff8800`) are sRGB, as in a style sheet. `[r, g, b]`, `[r, g, b, a]` and `{ r, g, b, a }` are linear light, where a
- * channel above 1 is brighter than white. A read gives linear light.
+ * channel above 1 is brighter than white. A color whose strength is a number beside it, such as the one of a light, and
+ * `scene.background` refuse a channel above 1. Only a color that a read gave goes back into a light as
+ * it is. A read gives linear light.
  */
 export type ColorInput = string | number | NumberList | { readonly r: number; readonly g: number; readonly b: number; readonly a?: number };
 
@@ -347,7 +350,7 @@ export interface Entity {
      *
      * A part of a loaded model has the material of its file: `car.find('Door').material.set({ baseColor: 'red' })` paints
      * this one part and keeps its pictures. `door.material = mark` covers that look, and `door.material = null` ends the
-     * cover: the door is red again. `door.material.dispose()` takes the paint off too. A part with several materials gives
+     * cover: the door is red again. `door.material.reset()` takes the paint off too. A part with several materials gives
      * them as one, whose `set` changes all; `findMaterial` gives one of them. For a whole model:
      * `model.traverse((part) => { if (part.has(MeshRenderer)) part.material = red; })`. An assignment to an entity without
      * a mesh throws.
@@ -434,13 +437,13 @@ export interface Entity {
      * `intensityUnit` of a `Light` go together: a number alone keeps the unit, and a unit alone keeps the number.
      * Another type brings its own number, in the unit that you give with it, and a lamp that becomes another lamp keeps
      * its number. A number beside another type counts in the first unit of that type: lumens for a lamp. A unit that the
-     * type cannot have throws. A new `Light` has the numbers of its type; the `Default` lines of its fields do not apply to them.
+     * type cannot have throws, and so does a new `Light` without a `type`. A new `Light` has the numbers of its type; the
+     * `Default` lines of its fields do not apply to them.
      */
     set<T extends object>(component: WritableComponentType<T>, values: ComponentInput<T>): ComponentView<T>;
-    /**
-     * Adds `component` with the engine's defaults. Throws when the entity already has it; use `set` to update. A new
-     * `Light` has the numbers of its type; the `Default` lines of its fields do not apply to them.
-     */
+    /** @deprecated Always throws: a light needs its type. Write `entity.set(Light, { type: 'Point' })`. */
+    add(component: AddableComponentType<Light>): never;
+    /** Adds `component` with the engine's defaults. Throws when the entity already has it; use `set` to update. */
     add<T extends object>(component: AddableComponentType<T>): ComponentView<T>;
     /**
      * Removes `component`; does nothing when the entity lacks it. Throws for the `Camera` that the scene starts with, and in
@@ -489,7 +492,8 @@ export interface SunView {
     intensity: number;
     /**
      * The color of the sun above the air, white at the start. The air of the sky colors its light on top, warm when the sun
-     * is low. An orange sun gives an orange sky too. While the sky is off it is the color of the light.
+     * is low. An orange sun gives an orange sky too. While the sky is off it is the color of the light. Each channel goes from
+     * 0 to 1: `intensity` makes the sun stronger.
      */
     get color(): ReadonlyColor;
     set color(color: ColorInput);
@@ -595,9 +599,9 @@ export interface MaterialOptions {
 
 /**
  * The look of a mesh: a material of `scene.createMaterial`, or the one that a part brought from its model file. The first
- * changes each mesh that has it, and it is an `AssetRef`, so a field of a component that names a material takes it too. The
- * second belongs to its part. The material of a part with several materials stands for all of them: `set` and `dispose`
- * reach each one, and a read gives the value that all have. It throws when they differ, and names the meshes to ask.
+ * changes each mesh that has it, and `entity.material` gives it to a mesh. The second belongs to its part. The material of a
+ * part with several materials stands for all of them: `set` and `reset` reach each one, and a read gives the value that all
+ * have. It throws when they differ, and names the meshes to ask.
  */
 export interface Material extends AssetRef {
     /** The name that the model file gives it; `''` for one that the page made, and for different ones together. */
@@ -620,12 +624,16 @@ export interface Material extends AssetRef {
     /** Changes the values that `options` names and keeps the others; the next frame shows it. Returns the material. */
     set(options: MaterialOptions): this;
     /**
-     * Ends the page's use of the material, so that the engine can free it. A mesh or another component that has it still
+     * Takes the changes of the page back, so that a part of a loaded model looks as in its file again. Returns the material.
+     * One of `scene.createMaterial` has no file, so the call throws. `entity.material = null` takes it off a mesh.
+     */
+    reset(): this;
+    /**
+     * Ends the page's use of a material of `scene.createMaterial`, so that the engine can free it. A mesh or another component that has it still
      * draws with it; the last one takes it along. A later use throws; a second `dispose` does nothing. `engine.dispose()` ends every
      * material, and frees the pictures: until then the engine keeps the picture of each URL for the next material.
      *
-     * The material of a model file has no end of its own: `dispose` takes the changes of the page back, and the part looks
-     * as in its file again.
+     * The material of a model file ends with its model, so the call throws: `reset` takes the changes of the page back.
      */
     dispose(): void;
 }
@@ -698,7 +706,7 @@ export interface Scene {
     load(url: string | URL, options?: LoadOptions): Promise<Model>;
     /**
      * Fetches a `.cube` color table (a LUT) from a URL, for the look of the whole picture:
-     * `scene.effects.set(CubeLutEffect, { lutAssetGuid: await scene.loadColorTable('looks/film.cube') })`. Any URL
+     * `scene.effects.set(CubeLutEffect, { lut: await scene.loadColorTable('looks/film.cube') })`. Any URL
      * that gives such a file will do, also a `data:` URL and the `blob:` URL of a file that the visitor opened:
      * `scene.loadColorTable(URL.createObjectURL(file))`. A URL is fetched once. The table stays in memory until
      * `engine.dispose()`.
@@ -805,13 +813,14 @@ export interface Scene {
      */
     project(at: PointInput | Entity): ScreenPoint;
     /**
-     * The camera the canvas renders from. The first one starts at `[0, 1.5, -5]` and looks along +Z, with +X on the right.
+     * The camera the canvas renders from. The first one starts at `[0, 1.5, 5]` and looks along -Z, at the front of a model
+     * at the origin, with +X on the left.
      * `scene.camera.set(Camera, { fovY: 40 })` sets its lens, and `OrbitControls` moves it with the pointer.
      * In a game (`EngineOptions.project`) it is the camera of the game's scene, and a read throws while the scene has none.
      *
      * `scene.camera = shot` cuts to another entity with a `Camera`: no camera that you make or load draws before that. It
      * switches `shot` on, and `shot.enabled = false` goes back to the camera before it. A `Camera` with a higher
-     * `priority` keeps the picture, and the console says so.
+     * `priority` keeps the picture: the write throws then, names that camera, and changes nothing.
      */
     get camera(): Entity;
     set camera(camera: Entity);
@@ -1089,11 +1098,16 @@ export interface EngineOptions {
     /**
      * The most pixels the canvas's drawing buffer may hold; the engine lowers the pixel ratio
      * it draws at to fit. A phone draws a full-screen canvas at a devicePixelRatio near 3, which
-     * is several megapixels its GPU cannot afford. Default: 1,000,000 on a phone or tablet
-     * (navigator.userAgentData.mobile, an Android or iOS user agent string, or an iPad), no limit
-     * elsewhere. `Infinity` draws at the full devicePixelRatio everywhere. Anything but a number
-     * above 0 or `Infinity` is refused. The engine draws with fewer pixels when the GPU has no
-     * memory for these.
+     * is several megapixels its GPU cannot afford. Default: 650,000 on a phone or tablet
+     * (navigator.userAgentData.mobile, an Android or iOS user agent string, or an iPad) and
+     * 4,000,000 elsewhere. An exported game (`project`) has 1,000,000 on a phone or tablet and no
+     * limit elsewhere: its project says how sharp its scene is, and its interface needs the pixels.
+     * No default goes below one pixel for each CSS pixel. A number of your own has no such bound:
+     * it can give fewer pixels than the CSS size has. `Infinity` draws at the full devicePixelRatio
+     * everywhere. It counts all pixels, the width times the height, so a number below 10,000 is
+     * refused: that is a pixel ratio or a width. For half the width and half the height use
+     * `renderScale` of the `Camera`. The engine draws with fewer pixels when the GPU has no memory
+     * for these.
      */
     maxDrawingBufferPixels?: number;
     /** The light the page opens on (`scene.setLook`); `'Afternoon'` by default. A name that does not exist is refused. */
@@ -1117,10 +1131,11 @@ export interface EngineOptions {
  * A download's progress in bytes: network bytes when the server sends Content-Length (a file
  * it compresses counts its compressed size), otherwise the file's decompressed bytes.
  * `loaded / total` is the fraction done either way; show it as a percentage, since the bytes
- * are not always the network's. `total` is 0 while the size is unknown: a compressed model,
- * whose decompressed size the library cannot know beforehand, has none until it has arrived,
- * and a `.gltf` has none until the server has answered for each file that it names.
- * `loaded` never decreases, and the last report has `loaded` equal to `total`.
+ * are not always the network's. `total` is never 0: the first report waits until the size is
+ * known. For a `.gltf` that is when the server has answered for each file that it names. The size
+ * of a color table that the server compresses, and of such a picture of a `.gltf`, is known when
+ * it has arrived. `loaded` never decreases, and only the last report, which comes when the whole
+ * download is there, has `loaded` equal to `total`.
  */
 export interface LoadProgress {
     loaded: number;
@@ -1258,8 +1273,9 @@ export interface Engine {
      * Calls `callback` once per frame, before the controls of the camera and the engine's systems run. Both times are in seconds,
      * and 0 in the first frame after a stop. `dt` is the step for what the page moves: at most 0.25, so nothing jumps after a
      * slow frame or in a hidden tab. `realDt` is the time that passed, for a clock. An error that `callback` throws goes to
-     * the console once, also when each frame throws it, and the frames go on: `describe()` says how often it came. Returns a
-     * function that unsubscribes.
+     * the console once, also when each frame throws it, and the frames go on: `describe()` says how often it came. The engine
+     * waits for no promise, so an async callback runs outside the frame after its first `await`: load before `run`. Returns
+     * a function that unsubscribes.
      */
     onFrame(callback: (dt: number, realDt: number) => void): () => void;
     /**
@@ -1309,11 +1325,9 @@ export interface Engine {
      * program first, and a model or a `baseColorTexture` can still be on its way. So it takes some frames, and what moves
      * goes on in them. Directly after a jump of `scene.sky.timeOfDay` from day to night the picture is too dark: let the
      * engine run for ten seconds before the call, so that the camera has adapted.
-     * Directly after `scene.createTerrain` and a move of the camera, make the picture twice and use the second one: the
-     * first can show the land with coarse triangles. A browser that cannot write `type` writes a PNG, and
-     * `picture.type` says so. Rejects with the code `CallOrder` when no frame comes: the engine does not run, or the
-     * canvas has no size. Rejects with `Engine` when the engine's work for the picture does not go on for 10 seconds,
-     * and names that work.
+     * A browser that cannot write `type` writes a PNG, and `picture.type` says so. Rejects with the code `CallOrder` when
+     * no frame comes: the engine does not run, or the canvas has no size. Rejects with `Engine` when the engine's work
+     * for the picture does not go on for 10 seconds, and names that work.
      */
     screenshot(options?: ScreenshotOptions): Promise<Blob>;
     /**
@@ -1431,6 +1445,12 @@ export declare class OrbitControls {
      * ends the move, and `controls.frame(model, { seconds: 1 }).distance *= 1.5` ends farther back. Throws for one that draws nothing.
      */
     frame(target: Entity, view?: FrameOptions): this;
+    /**
+     * True by default. While it is false the controls write no camera and leave the pointer, the wheel and the fingers to the
+     * page, which can move and turn the camera then. When it is true again they go on from where the camera stands and look at
+     * `target` again, or go to what the page gave `frame` and the members meanwhile.
+     */
+    enabled: boolean;
     /** The point the camera orbits and looks at. `controls.target = cube.position` copies the three numbers. */
     get target(): Vector3View;
     set target(point: PointInput);
@@ -1448,11 +1468,11 @@ export declare class OrbitControls {
     elevation: number;
     /** Meters; 0, no limit, by default. */
     minDistance: number;
-    /** Meters; `Infinity`, no limit, by default. */
+    /** Meters; `Infinity`, no limit, by default. Below `minDistance` it does not count, and the console says so. */
     maxDistance: number;
     /** Degrees; -90 by default. 0 keeps the camera from looking up from below a floor. */
     minElevation: number;
-    /** Degrees; 90 by default. */
+    /** Degrees; 90 by default. Below `minElevation` it does not count, and the console says so. */
     maxElevation: number;
     /** Left drag and one finger turn the camera around the target. True by default, like the two below. */
     enableRotate: boolean;
@@ -1510,6 +1530,8 @@ export declare class FlyControls {
      * it. A camera has one set of controls: a second one throws until `dispose()` ends the first.
      */
     constructor(camera: Entity, element?: HTMLElement);
+    /** True by default. While it is false the controls write no camera and leave the pointer and the keys to the page. What is left of a pan, the wheel or a pinch ends with it. */
+    enabled: boolean;
     /** Meters a second; 20 by default. 0 leaves the camera at its place, and the wheel to the page. */
     speed: number;
     /** The factor of the speed while Shift is down; 5 by default. */
@@ -1544,12 +1566,14 @@ export declare class FollowControls {
      * the camera stays where it is. A camera has one set of controls: a second one throws until `dispose()` ends the first.
      */
     constructor(camera: Entity, target: Entity, options?: FollowOptions);
+    /** True by default. While it is false the camera is the page's. When it is true again the camera goes behind the target from where it stands. */
+    enabled: boolean;
     /** Meters behind the middle of the target, along the ground. */
     distance: number;
     /** Meters above the place of the target. */
     height: number;
     /** Seconds in which the camera goes about two thirds of its way behind a target that turned; 0.25 by default, and 0 is no smoothing. */
-    damping: number;
+    smoothing: number;
     /** As `update` of `FlyControls`. */
     update(dt?: number): void;
     /** Gives the camera back to the page. A later write or call throws. `engine.dispose()` calls it too. */

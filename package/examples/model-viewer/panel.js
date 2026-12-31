@@ -10,7 +10,7 @@
 // License: CC0 1.0, except the models credited in the list (CC BY 4.0; the Damaged helmet also
 // CC BY-NC 4.0, non-commercial). A model that needs a credit shows it, with links, while it is on screen.
 // Needs: the shared status helpers (../shared/page-status.js).
-import { downloadProgress, FrameMeter, freeArea } from '../shared/page-status.js';
+import { downloadProgress, FrameMeter, freeArea, setStatus } from '../shared/page-status.js';
 import { animationSection } from './animation.js';
 import { copyButton } from './copy-page.js';
 
@@ -86,15 +86,15 @@ function writePieces(element, pieces) {
  * @param {{ show: (url: string, onProgress: (progress: import('@game-crafters-guild/openengine-web').LoadProgress) => void, look: { elevation?: number, yaw?: number, emissiveStrength?: number }) => Promise<readonly string[]>,
  *     timeOfDay: number, setTimeOfDay: (hours: number) => void, exposure: number, setExposure: (ev: number) => void,
  *     setStage: (part: 'floor' | 'gi', on: boolean) => Promise<void>, play: (clip: string, speed: number) => void, pause: () => void,
- *     reframe: () => void, view: () => import('./copy-page.js').View }} callbacks
+ *     reframe: () => void, view: () => import('./copy-page.js').View, whenReady: () => Promise<void> }} callbacks
  *     `show` stands the model by `look` (the sample's entry) and resolves to its clip names; `exposure` is the starting
  *     compensation in stops (the camera keys the scene's geometry to middle gray); `reframe` fits the model to the area the panel
  *     and the overlays leave free after the panel opens or closes, or the credit or the readout changes,
- *     keeping the visitor's zoom; `view` tells the copied page what to show.
+ *     keeping the visitor's zoom; `view` tells the copied page what to show; `whenReady` resolves when the picture is complete.
  * @returns {{ frame: (dt: number) => void, turning: () => boolean }} what the page calls each frame,
  *     and whether the turntable switch is on
  */
-export function controlPanel(page, { show, timeOfDay, setTimeOfDay, exposure, setExposure, setStage, play, pause, reframe, view }) {
+export function controlPanel(page, { show, timeOfDay, setTimeOfDay, exposure, setExposure, setStage, play, pause, reframe, view, whenReady }) {
     const field = (/** @type {string} */ name) => /** @type {any} */ (page.querySelector(`.panel [name=${name}]`));
     const [list, file, slider, timeOutput, exposureSlider, exposureOutput, fpsButton, status] =
         ['model', 'file', 'time', 'clock', 'exposure', 'ev', 'fps', 'status'].map(field);
@@ -104,9 +104,11 @@ export function controlPanel(page, { show, timeOfDay, setTimeOfDay, exposure, se
     const canvasStatus = /** @type {HTMLElement} */ (page.querySelector('.canvas-status'));
     const readout = /** @type {HTMLElement} */ (page.querySelector('.fps'));
     const meter = new FrameMeter(readout);
-    /** A model download runs: the panel's title counts it, and the playback waits for its end. */
-    let loading = false;
-    const setTitle = (/** @type {string} */ title) => { if (!loading) summaryProgress.textContent = title; };
+    /** The models on their way into the picture: the panel's title counts their download, and the last one to end says what shows. */
+    let arriving = 0;
+    /** Why a file did not load. It stands until the next action. */
+    let refusal = '';
+    const setTitle = (/** @type {string} */ title) => { if (arriving === 0) summaryProgress.textContent = title; };
     const animation = animationSection(page, { play, pause, setTitle });
     /** @type {HTMLElement} */ (page.querySelector('.panel')).addEventListener('toggle', reframe);
     const canvas = /** @type {HTMLCanvasElement} */ (page.querySelector('canvas'));
@@ -123,29 +125,35 @@ export function controlPanel(page, { show, timeOfDay, setTimeOfDay, exposure, se
 
     /** The model on screen, named in the status once a refusal or an error is behind us. */
     let shown = '';
-    const settle = () => { if (shown) status.value = `Showing ${shown}`; };
+    const settle = () => { if (shown && arriving === 0) status.value = `Showing ${shown}`; };
     const load = async (/** @type {string} */ url, /** @type {string} */ label, /** @type {string[][]} */ credited = [],
         megabytes = 0, /** @type {{ elevation?: number, yaw?: number, emissiveStrength?: number }} */ look = {}) => {
-        status.value = megabytes ? `Loading ${label} (${megabytes} MB)...` : `Loading ${label}...`;
-        loading = true;
+        setStatus(megabytes ? `Loading ${label} (${megabytes} MB)...` : `Loading ${label}...`, true);
+        ++arriving;
+        refusal = '';
+        let loaded = false, complete = true;
         try {
             const clips = await show(url, downloadProgress(label), look);
             shown = label;
-            status.value = `Showing ${label}`;
             reframeIfMoved(() => {
                 writePieces(credit, credited);
                 credit.hidden = credited.length === 0;
             });
             animation.show(clips);
-            return true;
+            loaded = true;
         } catch (error) {
-            status.value = `Could not load ${label}: ${error instanceof Error ? error.message : error}`;
-            return false;
-        } finally {
-            bar.hidden = true;
-            loading = false;
-            setTitle(animation.title());   // the model on screen's playback
+            status.value = refusal = `Could not load ${label}: ${error instanceof Error ? error.message : error}`;
         }
+        // The load speaks for the model alone: the floor and the sky can still be on their way.
+        // An engine that failed has given its reason to the page (onError), so the status keeps that.
+        if (loaded) complete = await whenReady().then(() => true, () => false);
+        if (--arriving > 0) return loaded;
+        bar.hidden = true;
+        if (complete) canvasStatus.hidden = true;
+        setTitle(animation.title());   // the model on screen's playback
+        if (refusal) status.value = refusal;
+        else if (complete) settle();
+        return loaded;
     };
     // A local file reaches the engine as an object URL; its name after '#' picks the loader.
     const open = async (/** @type {File | undefined} */ chosen) => {
@@ -239,10 +247,7 @@ export function controlPanel(page, { show, timeOfDay, setTimeOfDay, exposure, se
     pick();   // the first model; the page runs the engine meanwhile
 
     return {
-        frame: (/** @type {number} */ dt) => {
-            canvasStatus.hidden = true;   // the canvas draws from here on
-            meter.add(dt);
-        },
+        frame: (/** @type {number} */ dt) => meter.add(dt),
         turning: () => turntable.checked,
     };
 }

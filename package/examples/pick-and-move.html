@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pick and move</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #0e1218; color: #f4f1ea; font: 15px/1.4 system-ui, sans-serif }
+  canvas { display: block; width: 100vw; height: 100dvh }
+  #cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #26303d, #0e1218 70%); transition: opacity 0.8s }
+  #cover p { margin: 0; max-width: 34em } #cover progress { width: 220px; height: 4px; accent-color: #ffb861 }
+  #cover.gone { opacity: 0; pointer-events: none } #cover.error progress { display: none }
+  form { position: fixed; left: 16px; bottom: 16px; box-sizing: border-box; width: 330px; max-height: calc(100dvh - 32px); overflow: auto; padding: 14px 18px;
+    border: 1px solid #ffffff1f; border-radius: 16px; background: #0e1218a6; backdrop-filter: blur(14px); accent-color: #ffb861 }
+  summary { min-height: 36px; line-height: 36px; cursor: pointer } h1 { display: inline; font-size: 18px; font-weight: 600 }
+  form [name=copy] { position: absolute; top: 14px; right: 18px }
+  form p { margin: 2px 0 6px; color: #cfcac0 } fieldset { min-width: 0; margin: 0; padding: 0; border: 0 } fieldset:disabled, button[disabled] { opacity: 0.5 }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px } output { margin-left: auto; font-variant-numeric: tabular-nums }
+  input[type=range] { width: 150px } input[type=checkbox] { width: 20px; height: 20px }
+  select, button { min-height: 36px; padding: 0 12px; border: 1px solid #ffffff33; border-radius: 9px; background: #ffffff14; color: inherit; font: inherit }
+  option { color: black } textarea { box-sizing: border-box; width: 100%; height: 90px }
+  @media (max-width: 600px) { form { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 33dvh; padding: 8px 14px } form [name=copy] { top: 8px; right: 14px } }
+</style>
+<canvas></canvas>
+<output style="position: fixed; left: 0; top: 0; margin: 0; padding: 4px 10px; border-radius: 6px; background: #0e1218cc; color: white; font: 14px system-ui; pointer-events: none" hidden></output>
+<div id="cover"><p>Loading the engine</p><progress></progress></div>
+<form><details open>
+  <summary><h1>Pick and move</h1></summary>
+  <button type="button" name="copy" disabled>Copy this page</button>
+  <p>Drag a block, also onto another one. Drag the floor to look around.</p>
+  <textarea name="source" readonly hidden></textarea>
+  <fieldset disabled>
+    <label>Color <input type="color" name="color" value="#d8452e"></label>
+    <label><button type="button" name="again">One more</button> <button type="button" name="away">Take it away</button></label>
+  </fieldset>
+</details></form>
+<script>
+  // The frame of the demo: the cover, what goes wrong, and the button. A page of your own does not need it.
+  const form = document.querySelector('form'), cover = document.querySelector('#cover');
+  const say = (text, state = '') => {
+    cover.firstElementChild.textContent = text;
+    cover.className = state;   // 'gone' shows the picture
+    form.querySelector('fieldset').disabled = state !== 'gone';
+  };
+  const onProgress = ({ loaded, total }) => {
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
+    say('Starting the engine');
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
+  };
+  const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
+  const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
+  addEventListener('unhandledrejection', ({ reason }) => onFailure(reason));
+  addEventListener('error', ({ error, target }) => {   // the page's script ended, or the package did not load
+    if (error || target !== window) onFailure(error ?? new Error('The package did not load. Is there a network?'));
+  }, true);
+  let page;
+  fetch(location.href).then((answer) => answer.text()).then((text) => { page = text; form.copy.disabled = false; },
+    () => { form.copy.title = 'This page is a file on your disk already'; });
+  form.copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(page);
+      form.copy.textContent = 'Copied';
+    } catch {   // the browser refuses the clipboard: a copy by hand
+      form.source.value = page;
+      form.source.hidden = false;
+      form.source.select();
+    }
+  };
+</script>
+<script type="module">
+  import { Camera, Engine, OrbitControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.31-alpha.1/openengine.mjs';
+
+  const canvas = document.querySelector('canvas'), label = document.querySelector('output');
+  const engine = await Engine.create({ canvas, onProgress, onError });
+  const { scene } = engine;
+  globalThis.engine = engine;   // for the console: engine.describe() says what the page shows
+
+  // A gate of building blocks on a wooden floor, in the light of the afternoon.
+  scene.sky.timeOfDay = 15.5;
+  const floor = scene.create({ name: 'Floor', mesh: 'Plane', material: scene.createMaterial({ baseColor: '#a07a55', roughness: 0.7 }), scale: 4000 });
+  const make = (name, baseColor, position, scale) => scene.create({ name, mesh: 'Cube', position, scale, material: scene.createMaterial({ baseColor, roughness: 0.45 }) });
+  for (const [side, x] of Object.entries({ Left: -1.5, Right: 1.5 })) {
+    make(`${side} tower`, '#d8452e', [x, 1, 0], [1, 2, 1]);
+    make(`${side} roof`, '#2f6fb3', [x, 2.9, 0], [0.8, 0.8, 0.8]);
+  }
+  make('Beam', '#e9b949', [0, 2.25, 0], [4.4, 0.5, 1]);
+  make('Bell house', '#f2ead8', [0, 3, 0], [1, 1, 0.8]);
+  make('Step', '#f2ead8', [0, 0.15, 1.2], [2, 0.3, 1]);
+  make('Green block', '#3f8f4f', [3.2, 0.4, 1.5], [0.8, 0.8, 0.8]);
+  make('Yellow block', '#e9b949', [-3.1, 0.4, 1.2], [1.4, 0.8, 0.8]);
+  make('Blue block', '#2f6fb3', [-2.6, 0.3, 2.8], [0.6, 0.6, 0.6]);
+
+  const controls = new OrbitControls(scene.camera);
+  Object.assign(controls, { heading: 25, elevation: 16, distance: 11, minElevation: 3, maxElevation: 80, maxDistance: 40 });
+  controls.target.set(0, 1.3, 0);
+  scene.camera.set(Camera, { fovY: 42 });
+  // An upright screen gets a wider lens and a look further down, with the scene above the panel.
+  const { fovY } = scene.camera.get(Camera), isUpright = innerHeight > innerWidth;
+  if (isUpright) { scene.camera.set(Camera, { fovY: 4 / 3 * fovY }); controls.elevation += fovY / 5; controls.target.y -= controls.distance * fovY / 315; }
+
+  let chosen = null, isHeld = false;
+  canvas.addEventListener('pointerdown', (event) => {
+    const hit = scene.pick(event);
+    chosen = hit && hit.entity !== floor ? hit.entity : null;
+    isHeld = chosen !== null;
+    if (isHeld) canvas.setPointerCapture(event.pointerId);   // the release comes here also from over the panel
+    controls.enableRotate = !isHeld;   // the drag moves the block and not the camera
+  }, true);
+  canvas.addEventListener('pointermove', (event) => {
+    if (!isHeld) return;
+    chosen.enabled = false;   // the look goes through the held block, to what is below it
+    const hit = scene.pick(event);
+    chosen.enabled = true;
+    if (!hit || hit.distance > 60) return;   // the sky, or far away
+    const top = hit.entity === floor ? 0 : hit.entity.bounds.max.y;
+    chosen.position = [hit.point.x, top + chosen.bounds.size.y / 2, hit.point.z];
+  });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { isHeld = false; controls.enableRotate = true; });
+
+  form.color.oninput = () => chosen?.material.set({ baseColor: form.color.value });
+  form.away.onclick = () => { chosen?.destroy(); chosen = null; };
+  form.again.onclick = () => {
+    const place = 2 * Math.PI * Math.random();
+    chosen = make('New block', form.color.value, [4 * Math.sin(place), 0.4, 4 * Math.cos(place)], [0.8, 0.8, 0.8]);
+  };
+
+  engine.onBeforeRender(() => {   // the camera and the blocks stand for this picture
+    label.hidden = form.away.disabled = !chosen;
+    if (!chosen) return;
+    const { center, max } = chosen.bounds, { x, y, inView } = scene.project([center.x, max.y, center.z]);
+    Object.assign(label, { textContent: chosen.name, hidden: !inView });
+    label.style.translate = `calc(${x}px - 50%) calc(${y}px - 130%)`;
+  });
+
+  engine.run();
+  await engine.whenReady();
+  say('', 'gone');
+</script>
+</html>

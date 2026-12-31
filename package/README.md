@@ -4,7 +4,7 @@
 
 A 3D engine for web pages. Load a glTF model, light it with a real sun and sky, and move it with a few lines of JavaScript. `scene.createTerrain()` makes land with grass, `scene.createSea()` a sea to the horizon, and `playSound` plays a file from an object. It draws with WebGPU.
 
-**A first visit downloads 8.8 MB** from the CDN of the first page: the library, one engine module, and the engine's shaders and textures. A server that does not compress sends 26 MB. The browser keeps the files for the next visit. Use this engine for a page whose main content is a 3D scene. It is too large for a small decoration.
+**A first visit downloads 9 MB** from the CDN of the first page: the library, one engine module, and the engine's shaders and textures. A server that does not compress sends 27 MB. The browser keeps the files for the next visit. Use this engine for a page whose main content is a 3D scene. It is too large for a small decoration.
 
 **Early access (alpha).** The engine and this API change between releases: [CHANGELOG.md](https://github.com/Game-Crafters-Guild/opengine-web/blob/main/package/CHANGELOG.md) says what changed and what to write now. Install the newest prerelease with `npm install @game-crafters-guild/openengine-web@alpha`. A plain `npm install` takes the `latest` tag, which can be an older version.
 
@@ -16,7 +16,7 @@ A 3D engine for web pages. Load a glTF model, light it with a real sun and sky, 
 
 ## Start with one HTML file
 
-Save this as `index.html` and open it in Chrome or Edge, from your disk or from a server. It needs no install and no build (`examples/one-file.html` in the package). The first visit downloads the engine, 8.8 MB, and the page is white until the engine starts.
+Save this as `index.html` and open it in Chrome or Edge, from your disk or from a server. It needs no install and no build (`examples/one-file.html` in the package). The first visit downloads the engine, 9 MB, and the page is white until the engine starts.
 
 ```html
 <!doctype html>
@@ -28,7 +28,7 @@ Save this as `index.html` and open it in Chrome or Edge, from your disk or from 
 <canvas></canvas>
 <script type="module">
   try {
-    const { Engine, OrbitControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs');
+    const { Engine, OrbitControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.31-alpha.1/openengine.mjs');
     const canvas = document.querySelector('canvas');
     const engine = await Engine.create({ canvas });
     // The address of your own model goes here: a .glb file on a host that lets other sites read it (CORS).
@@ -114,12 +114,12 @@ The number of a lamp is in lumens: a bulb is 800 lumens, and 64 candelas (`inten
 | Call | What it does |
 |---|---|
 | `Engine.checkSupport()` | Answers `{ supported, code, reason }` without a download. `supported` is false when the browser has no WebGPU or no GPU for it, or when the GPU or its driver lacks what the engine needs; `reason` says which, and what helps, and `code` is the same as the one of the error. `Engine.create` can still fail, for example without a network, so catch its error too. |
-| `Engine.create({ canvas, signal, onError, onProgress, logLevel, look, threads, ownsPage, maxDrawingBufferPixels })` | Loads the engine, starts WebGPU on the canvas, and makes a world with a camera and the light of a late afternoon (`look`, `'Afternoon'`): a sun, a sky, bloom, ambient occlusion and a color grade. [The canvas](#the-canvas) says how the page sizes it. `ownsPage: true` is for a game on a canvas that fills the page: the canvas takes [the keys and the wheel that scroll it](#what-the-browser-still-does). |
+| `Engine.create({ canvas, project, saves, signal, onError, onProgress, logLevel, look, threads, ownsPage, maxDrawingBufferPixels, coreUrl })` | Loads the engine, starts WebGPU on the canvas, and makes a world with a camera and the light of a late afternoon (`look`, `'Afternoon'`): a sun, a sky, bloom, ambient occlusion and a color grade. [The canvas](#the-canvas) says how the page sizes it. `ownsPage: true` is for a game on a canvas that fills the page: the canvas takes [the keys and the wheel that scroll it](#what-the-browser-still-does). `project` opens [a game that the editor exported](#a-game-that-the-editor-exported), and `saves` names its saves. `coreUrl` is the folder of the engine's files, for a bundler that does not copy them. |
 | `engine.run()` | Starts the frame loop, and with it the sound (`engine.stop()` stops both, and `run` goes on). |
-| `await engine.whenReady()` | Resolves when the picture is complete: each model, texture and shader of the scene is there, and the frame shows them. [Take a cover off the canvas](#download-progress) then. Before `engine.run()` it says that the next picture shows the scene whole. It works again after a change of the scene: after a new hour, the objects have its light then. It does not wait for [the fine shape of new land](#known-faults-and-what-to-do-instead). |
-| `engine.onFrame((dt, realDt) => ...)` | Runs a function every frame, before the controls of the camera and the engine's systems. `dt` is the step in seconds for what you move: 0 in the first frame after a stop, and at most 0.25, so nothing jumps after a slow frame or in a hidden tab. `realDt` is the time that passed, for a clock. It returns the function that ends it. |
+| `await engine.whenReady()` | Resolves when the picture is complete: each model, texture and shader of the scene is there, and the frame shows them. [Take a cover off the canvas](#download-progress) then. Before `engine.run()` it says that the next picture shows the scene whole. It works again after a change of the scene: after a new hour, the objects have its light then. |
+| `engine.onFrame((dt, realDt) => ...)` | Runs a function every frame, before the controls of the camera and the engine's systems. `dt` is the step in seconds for what you move: 0 in the first frame after a stop, and at most 0.25, so nothing jumps after a slow frame or in a hidden tab. `realDt` is the time that passed, for a clock. The engine does not wait for an `async` function: after an `await` its code runs outside the frame, so load before `engine.run()`. It returns the function that ends it. |
 | `engine.onBeforeRender(() => ...)` | Runs a function every frame after all that moves, the controls of the camera and the animations too, and before the picture. It reads the scene as the picture shows it, for [HTML labels over objects](#labels-over-objects), and changes nothing in it. |
-| `await engine.screenshot({ type, quality })` | The scene as a picture, in the size of the drawing buffer: a `Blob`, for a link or an upload. It is the first frame that shows all that you set before the call, also a model or a `baseColorTexture` that is still on its way, so it takes some frames. Two things can still be on their way: [the fine shape of new land](#known-faults-and-what-to-do-instead), and [the brightness](#known-faults-and-what-to-do-instead) for about ten seconds after the start and after a large change of the light, such as a jump of the hour from day to night. A PNG without a `type`, or `'image/jpeg'` (no transparency) and `'image/webp'` with a `quality` from 0 to 1. The page's own HTML over the canvas is not in it. |
+| `await engine.screenshot({ type, quality })` | The scene as a picture, in the size of the drawing buffer: a `Blob`, for a link or an upload. It is the first frame that shows all that you set before the call, also a model or a `baseColorTexture` that is still on its way, so it takes some frames. Only [the brightness](#known-faults-and-what-to-do-instead) can still be on its way, for about ten seconds after a large change of the light, such as a jump of the hour from day to night. A PNG without a `type`, or `'image/jpeg'` (no transparency) and `'image/webp'` with a `quality` from 0 to 1. The page's own HTML over the canvas is not in it. |
 | `engine.describe()` | What is on the page, in plain text for you or for an AI assistant: `console.log(engine.describe())`. First the errors of the page, then whether the engine draws, the camera, the light in numbers, the terrain with its size and how high the camera is over its ground, the height of the sea, and each object with its size, its place, and where it stands in the picture or why it does not show. It is for looking and not for each frame, and its words can change in each release. |
 | `await engine.dispose()` | Ends the engine: its frames, GPU device, worker threads, memory and page listeners; resolves when all of it is gone and the last save of a [game](#a-game-that-the-editor-exported) is with the browser. |
 | `scene.load(url, { name, position, rotation, scale, parent, anchor, onProgress, signal })` | Fetches a glTF or GLB model and places it; resolves to its root entity. `anchor: 'Bottom'` stands the model on `position` and `'Center'` puts its middle there, wherever the origin of the file is. Without a `name` the model has the name of its file. Each call places another copy, and while the scene has one, no call fetches the URL again: a copy with `enabled = false` keeps the model for later. [Loading a model](#loading-a-model) has the rules for the URL and the file. |
@@ -132,7 +132,7 @@ The number of a lamp is in lumens: a bulb is 800 lumens, and 64 candelas (`inten
 | `scene.createSea({ name, level })` | Makes [the sea](#the-sea) of the scene, open water to the horizon with waves from the wind of the scene: `const sea = scene.createSea({ level: 2 })`. `sea.position.y = 3` moves the water, and land above it is dry. |
 | `scene.windAt(point)` | The wind at a point now, with its gusts: `{ x, y, z }` in meters a second. |
 | `await entity.playSound(url, { volume, pitch, loop, minDistance })`, `await scene.playSound(url, { volume, pitch, loop })` | Plays [a sound](#a-sound-at-an-object) from an entity, which it follows, or equally loud everywhere. |
-| `scene.createMaterial({ baseColor, metallic, roughness, baseColorTexture })` | Makes a material: `const red = scene.createMaterial({ baseColor: 'red' })`. `red.set({ roughness: 0.2 })` changes it, and `red.dispose()` ends it. |
+| `scene.createMaterial({ baseColor, metallic, roughness, opacity, transparent, baseColorTexture })` | Makes a material: `const red = scene.createMaterial({ baseColor: 'red' })`. `red.set({ roughness: 0.2 })` changes it, and `red.dispose()` ends it. An `opacity` below 1 makes the surface see-through, and `transparent: true` readies one that will fade. |
 | `entity.material` | The look of the entity's mesh. `cube.material = red` gives it a material, `cube.material.set({ metallic: 1 })` changes the one it has, and `cube.material = null` takes it off. A part of a loaded model starts with the material of its file: `car.find('Door').material.set({ baseColor: 'red' })` paints it. |
 | `entity.findMaterial(name)` | The material with that name in the model file, or null: `car.findMaterial('Paint').set({ baseColor: 'red' })` changes each part below the entity that has it. |
 | `entity.position`, `rotation`, `scale`, `quaternion` | Where the entity stands, relative to its parent: meters and degrees. `cube.position.x += 1` changes one number; `cube.position = [1, 2, 3]` copies three. |
@@ -183,19 +183,16 @@ This release has these faults. A fault that is not here is new to us: please rep
 | A glass, a clear coat, a sheen, an iridescence or an anisotropy that a picture of the file varies is the same on the whole part: the engine reads the numbers of these layers, and of their pictures only the normals of a clear coat. | Give each region a material of its own with its number. |
 | A model that needs `KHR_draco_mesh_compression` or `KHR_texture_basisu` does not load; the error names the extension. | Export it without this compression, or with `EXT_meshopt_compression`, with PNG or JPEG pictures, and let the server compress the file. |
 | A picture on the built-in cube is mirrored from top to bottom. | Mirror the picture file from top to bottom, or load a cube as a model. |
-| A new `Light` without a `type` is a second sun: it lights the whole scene, with 100,000 lux, and not the place around its entity. | Name the type: `lamp.set(Light, { type: 'Point' })`, or `'Spot'` for a cone. The sun of the scene is `scene.sun`. |
 | At night the picture is dark: the moon lights the scene, a side that looks away from the moon is almost black, and beside a lamp the sky is almost black too. The hours from 18 to 22 are checked on a page, on the day and at the latitude of the start. | Put a `Light` beside what must be seen. For a dark scene with lamps, switch off the sun and the sky (`enabled = false`) and the clouds, and give `scene.background` a dark color. |
-| The camera [adapts](#exposure-and-emission) for about ten seconds after the start and after a large change of the light. A picture that `await engine.screenshot()` makes in that time can be too dark or too bright. After a jump of the hour from day to night it is too dark. | Let the engine run for ten seconds first, and make the picture then: `await new Promise((resolve) => setTimeout(resolve, 10000))`. |
-| Directly after `scene.createTerrain` and a move of the camera, the land can show coarse triangles for some frames: in the canvas after `await engine.whenReady()`, and in the first `engine.screenshot()`. | Make the picture twice, and use the second one. |
-| In the first frames after `scene.createTerrain`, `ground.bounds` is flat, at the height of the lowest ground, so `controls.frame(ground)` puts the camera too low. | Read the box, and frame the land, after `engine.run()` and `await engine.whenReady()`. |
+| The camera [adapts](#exposure-and-emission) for about ten seconds after a large change of the light. A picture that `await engine.screenshot()` makes in that time can be too dark or too bright. After a jump of the hour from day to night it is too dark. | Let the engine run for ten seconds after the change, and make the picture then: `await new Promise((resolve) => setTimeout(resolve, 10000))`. |
 | The picture stands still for some seconds when the first mesh with a new kind of material shows, while the browser compiles its program. | Load and place the models before you take a cover off the canvas, and take it off after `await engine.whenReady()`. Give a mesh that will fade a material with `transparent: true`, so the program of its fade is built in the same time. |
 | Without threads, the engine reads a model file in one frame, so a large file makes one long frame: about 15 ms for a file of 2.4 MB, and up to 220 ms for one of 25 MB (AMD Ryzen 9 9950X3D). | Load the models before you take a cover off the canvas, or give the page [the two headers](#one-thread-or-many) of the build with threads. |
 | On a computer, Chrome keeps about 6 MB of a page's built shader programs between visits. A page with many materials and effects, or with a sea and a dive, has more: it builds some of them again on each visit, which can take several seconds, and for the view under water [up to 20](#the-sea). | On such a page, keep a cover on the canvas at each start, and take it off after `await engine.whenReady()`. A page where people dive needs [one more step](#the-sea). The next update is to make the largest programs smaller. |
-| `find` gives null for a node of a model that draws nothing, such as a pivot, and for the parts of a still model of 32 meshes or more that the engine joined into one mesh per material. A part that turns takes no other part along, because all of them stand directly in the model. | Load the part as a file of its own and attach it: `wheel.parent = car`. |
+| `find` gives null for a node of a model that has no mesh, such as a pivot, and for the parts of a still model of 32 meshes or more that the engine joined into one mesh per material. A part that turns takes no other part along, because all of them stand directly in the model. | Load the part as a file of its own and attach it: `wheel.parent = car`. |
 | `scene.pick` finds an animated model where it rests, and not in the pose of its clip, so a click can miss it. | Pick against a mesh of your own that moves with the model. |
 | `bounds` of a skinned model is the box that it has without its clip, so a raised arm or a jump can leave it. | Add room to the box, or follow a bone: `const head = scene.create({ parent: robot })`, then `head.set(BoneSocket, { boneName: 'Head' })`, and read `head.worldPosition` in `engine.onBeforeRender`. |
 | A clip whose name has more than 63 bytes plays the first clip. | Give the clip a shorter name in the file. |
-| A terrain with a `size` above 128 takes about 215 MB of the GPU's memory for its triangles, a small one as much as a large one. Its heights and pictures come on top. On a phone this can be too much, and the engine ends with the code `'OutOfMemory'`. | [Start again with less memory](#start-again-with-less-memory): fewer pixels, no MSAA and smaller shadow maps make room for it. If that is not enough, leave the terrain out in the second start. |
+| A terrain of the default `size` takes about 215 MB of the GPU's memory for its triangles in a wide window, and 54 to 107 MB on an upright phone: more where the land is steep or the canvas is less tall. 215 MB is the most for any `size`. Its heights and pictures come on top. On a phone this can be too much, and the engine ends with the code `'OutOfMemory'`. | [Start again with less memory](#start-again-with-less-memory): fewer pixels, no MSAA and smaller shadow maps make room for it. If that is not enough, leave the terrain out in the second start. |
 | The bounced light of a closed room (`DDGIVolume`) can need several minutes after the start until it has its final brightness. Until then the room can be a little too bright or too dark. | Make a picture of such a room only after that, or leave the volume out. |
 | Global illumination (`DDGIVolume`) is a preview: creases and the place where a thing stands on the floor can be too dark. | Leave it out where that shows. |
 
@@ -203,7 +200,7 @@ This release has these faults. A fault that is not here is new to us: please rep
 
 WebGPU is required, and there is no other renderer to fall back to. This release was tested in Chrome 159 on Windows 11 with an NVIDIA GeForce RTX 5080: each example and each step of the tutorial. Edge, and a Safari or Firefox that has WebGPU, should start it, but nobody tested this release there, or on a Mac, on Linux or on a phone. The page must come from https, from localhost or from your disk.
 
-With the sky and a model of 9 MB, Chrome on Windows uses about 570 MB for the tab and about 1,350 MB for the GPU process, which all tabs share. On a first visit the GPU process uses about 1,680 MB. This release makes no promise for phones.
+With the sky and a model of 9 MB, Chrome on Windows uses about 570 MB for the tab and about 1,200 MB for the GPU process, which all tabs share. On a first visit the GPU process uses about 1,550 MB. This release makes no promise for phones.
 
 Without WebGPU or a GPU for it, `Engine.create` stops its download and rejects with one sentence that says the cause and what helps. A page that wants to show something else instead asks first:
 
@@ -240,7 +237,7 @@ Look here before you write your own version of something.
 | Soft light that bounces between surfaces | Preview: `scene.create({ name: 'GI' }).set(DDGIVolume, {})`, and place and size its box around the model and its floor with `position` and `scale`, in meters: `scale: [10, 5, 10]` is 10 m wide and 5 m high. | Extra lamps that fill the dark parts |
 | Reflections on wet or polished ground | `scene.effects.set(ScreenSpaceReflectionsEffect, {})` and `scene.camera.set(Camera, { antiAliasing: 'TAA' })`. | A second scene upside down |
 | An object with a shape of its own | `await scene.load(url)` with a `.glb` file. A page cannot make a mesh from vertices yet. | Vertices that you write in code |
-| Thousands of trees, rocks, or crates | Load the model once, and call `model.clone({ position: [2, 0, 0] })` for each copy, as `examples/instancing` does. For a color of your own, give the model one material of `scene.createMaterial` first, which all copies share: a copy of a part that you painted gets a material of its own. | One merged mesh |
+| Thousands of trees, rocks, or crates | Load the model once, and call `model.clone({ position: [2, 0, 0] })` for each copy, as `examples/many-copies.html` does. For a color of your own, give the model one material of `scene.createMaterial` first, which all copies share: a copy of a part that you painted gets a material of its own. | One merged mesh |
 | Clips of a character | `model.animation.play('Run', { fade: 0.3 })` changes the clip with a fade of 0.3 seconds, and `{ loop: false }` plays it once. | Bones that you turn in code |
 | Keys, mouse, gamepad, and touch | `engine.input`, in `engine.onFrame`: `input.moveSeenFrom(scene.camera)` for W, A, S, D and the arrow keys, `input.wasKeyPressed('Space')` for one key, and `input.mousePosition`, `mouseDelta` and `mouseScroll`. A finger is the left mouse button. For a gamepad, read `navigator.getGamepads()` in the same place. | Listeners that each move the player |
 | A click on an object | `scene.pick(event)` gives the `entity` that the picture shows there, its `root` (the loaded model), the `point`, the `normal` and the `distance`, or null. | A test of the box of each object in your own code |
@@ -251,7 +248,7 @@ Look here before you write your own version of something.
 
 ### In the engine, not on a page yet
 
-The engine has these systems for games that its editor makes. A page has no supported way to use them yet, also when a declaration file names the component.
+The engine has these systems for games that its editor makes. A page has no supported way to use them yet.
 
 | You need | The engine's system | On a page today |
 |---|---|---|
@@ -269,11 +266,11 @@ The engine has these systems for games that its editor makes. A page has no supp
 
 ## The canvas
 
-The page sizes the canvas as it sizes an image: with CSS, and with its `width` and `height` attributes where no CSS does (`max-width: 100%; height: auto` keeps their shape). The engine draws at that size times `devicePixelRatio`, lowered to fit `maxDrawingBufferPixels`: 1,000,000 on a phone or tablet by default, no limit elsewhere, and `Infinity` lifts it. A new size comes with a frame of the engine: until `engine.run()`, and after `engine.stop()`, `canvas.width` can still be the old one.
+The page sizes the canvas as it sizes an image: with CSS, and with its `width` and `height` attributes where no CSS does (`max-width: 100%; height: auto` keeps their shape). The engine draws at that size times `devicePixelRatio`, lowered to fit `maxDrawingBufferPixels`: 650,000 on a phone or tablet by default, 4,000,000 elsewhere, and `Infinity` lifts it. An exported game (`project`) has 1,000,000 on a phone or tablet and no limit elsewhere, because its interface needs the pixels. No default goes below one pixel for each CSS pixel, so it acts only on a screen of high density. A number of your own has no such bound: it can give fewer pixels than the CSS size has. The option counts all pixels, the width times the height, so a number below 10,000 is refused: for half the width and half the height use `scene.camera.set(Camera, { renderScale: 0.5 })`. A new size comes with a frame of the engine: until `engine.run()`, and after `engine.stop()`, `canvas.width` can still be the old one.
 
 - **A canvas without a size** (`display: none`, a closed tab of the page, or not in the document yet) stops the frames, and they go on when it has one. The console says so when the canvas still has no size three seconds after `engine.run()`: often a `height: 100%` in a parent without a height.
 - **A picture that does not fit into the GPU's memory** gets fewer pixels, and the page goes on. It keeps its place and its shape and is softer. Some seconds after the canvas has its last size, the engine tries once to give it all its pixels again. When that does not fit, the canvas is black for a moment, and the next try comes 30 seconds later or more, after another change of the size. The console names the size that does not fit. To keep the picture sharp, take off what costs memory: MSAA, a large shadow map or an effect.
-- **The page keeps its own actions.** It scrolls while the pointer is over the canvas, Tab moves the focus, and the keys typed into a text field stay there. `OrbitControls` and `FlyControls` take the wheel and the drags on their element until `controls.dispose()`; with `controls.enableZoom = false`, or a `speed` of 0 for a flight, the wheel stays the page's.
+- **The page keeps its own actions.** It scrolls while the pointer is over the canvas, Tab moves the focus, and the keys typed into a text field stay there. `OrbitControls` and `FlyControls` take the wheel and the drags on their element until `controls.enabled = false` or `controls.dispose()`; with `controls.enableZoom = false`, or a `speed` of 0 for a flight, the wheel stays the page's.
 - **Two canvases need two engines**, and each has its own memory and its own start. Use one where you can. A key goes to one of them: to the `engine.input` of the canvas that was pressed last or that has the focus. Give each canvas `tabindex="0"`, so that the Tab key reaches it too. A `keydown` listener on `window` hears the keys of the whole page.
 
 ## An engine that comes and goes
@@ -373,8 +370,8 @@ Every entity is a set of components, and `entity.set(Component, values)` is the 
 - `entity.get(Light)` returns a live view, or null when the entity has no `Light`. A read of `view.intensity` reads the engine, and an assignment writes the engine. So a value that the engine changes (an animation, the sky that moves the sun) is what the page sees next. `{ ...view }` is a copy of the values, and `other.set(Light, view)` gives them to another entity. In TypeScript: `const { fovY } = scene.camera.get(Camera)!`.
 - `entity.has(Light)` asks, and `entity.remove(Light)` takes the component off.
 - The type, the `intensity` and the `intensityUnit` of a light go together. `{ type: 'Point' }` gives 1500 lumens, `{ type: 'Point', intensityUnit: 'Candela' }` gives the same lamp as 119 candelas, and a number alone keeps the unit that the light has. A number beside another type counts in the first unit of that type: lumens for a lamp. A new `intensityUnit` alone keeps the number, so 1500 lumens become 1500 candelas: give the number and its unit together. A unit that the type cannot have throws, and nothing is written. [Units](#units-and-axes) has the units of each type.
-- A new light without a `type` is `'Directional'`: a second sun of 100,000 lux, which shines along the +Z of its entity. Name the type of a lamp: `lamp.set(Light, { type: 'Point' })`.
-- `entity.add(Light)` adds a component with the engine's defaults, and throws if the entity already has one.
+- A new light needs its `type`: `lamp.set(Light, { type: 'Point' })`, or `'Spot'` for a cone. Without one the call throws, and nothing is written. The scene has its sun from the start: `scene.sun`. A second one is `{ type: 'Directional' }`, with 100,000 lux along the +Z of its entity: without a turn it lights the back of a model, and `rotation: [0, 180, 0]` lights the front.
+- `entity.add(Camera)` adds a component with the engine's defaults, and throws if the entity already has one. A `Light` needs its type, so `set` adds it.
 
 A field with a range refuses a number outside it: the call throws, and nothing is written. `generated/components.d.ts` has the range of each field that has one. A field without a range takes each number, also one without a sense: a `Light` takes an `intensity` below 0, and `scene.sky.timeOfDay` takes 25, which is 1 o'clock. A field that is a list or an object reads as a copy: `view.color.r = 1` throws, and `view.color = 'red'` writes it, in each form that `entity.set` takes. A field that refers to another entity takes and returns an `Entity`, or null for none (`scene.sky.entity.set(SkyEnvironment, { sunLight: scene.sun.entity })`), and an asset field an `AssetRef` (`{ guid }`).
 
@@ -394,13 +391,13 @@ The components that work on a page are exported beside `Engine`:
 | `OceanSurface`, `OceanWaveSpectrum` | The colors, the foam and the waves of [the sea](#the-sea). |
 | `Transform`, `WorldTransform` | The place of the entity, for [many entities at once](#many-entities-at-once). |
 
-Their fields are in camelCase, so an editor completes them and a typo is a compile error. `generated/components.d.ts` has the default of each field. The camera, the lights, the meshes and the sky also have the meaning, the unit and the range. The file declares more components of the engine, which the library does not export: they belong to the systems of the table [In the engine, not on a page yet](#in-the-engine-not-on-a-page-yet).
+Their fields are in camelCase, so an editor completes them and a typo is a compile error. `generated/components.d.ts` has the default of each field, and for the camera, the lights, the meshes and the sky also the meaning, the unit and the range. A component that is not in the table above is not on a page yet: [In the engine, not on a page yet](#in-the-engine-not-on-a-page-yet) lists the systems.
 
 The engine writes a few components itself, such as `WorldTransform`: `get` reads them, and `set` refuses them with the member to set instead. `Transform` is on every entity, so `add` and `remove` do not take it, and its values are members of the entity: `position`, `rotation`, `quaternion` and `scale`.
 
 **The parts of a model** are entities below the one that `scene.load` returned, with the names of the file: `const wheel = car.find('Wheel')`. The place of a part is its place in the model, so `wheel.position.y += 0.1` lifts it, `wheel.rotation.y = 40` turns it and `wheel.material.set({ baseColor: 'red' })` paints it. A clip that moves the part goes on from there. `wheel.parent = null` takes it out of the model with its numbers. `find` gives null for a name that the model does not have; `car.traverse((part) => console.log(part.name, part.material?.name))` prints the names of its parts and of their materials.
 
-A part with several materials has a mesh for each below it, `car.find('Body_0')`, `car.find('Body_1')`. `car.find('Body')` stands for all of them: it moves them, `car.find('Body').material.set({ roughness: 0.2 })` changes each of their materials, and a click on any of them gives it. A skinned mesh with several materials has only the numbered ones, and a file that holds one skinned mesh and nothing else is one entity, the one that `scene.load` returned. Each mesh has a `MeshRenderer`, which a page can read or copy onto entities of its own. `model.traverse` finds them (`examples/instancing`). A copy has the mesh, and not the place and the scale that the part has in its model: give it those too.
+A part with several materials has a mesh for each below it, `car.find('Body_0')`, `car.find('Body_1')`. `car.find('Body')` stands for all of them: it moves them, `car.find('Body').material.set({ roughness: 0.2 })` changes each of their materials, and a click on any of them gives it. A skinned mesh with several materials has only the numbered ones, and a file that holds one skinned mesh and nothing else is one entity, the one that `scene.load` returned. Each mesh has a `MeshRenderer`, which a page can read or copy onto entities of its own. `model.traverse` finds them. A copy has the mesh, and not the place and the scale that the part has in its model: give it those too.
 
 `entity.id` is the entity's text, `index:version` (for example `5123:1`), the form that the engine's error messages use. Compare entities as objects or by this text, never as numbers.
 
@@ -439,7 +436,8 @@ A page that uses one of these names gets an error with the same answer. The Type
 | `entity.userData` | Use `data`. |
 | `entity.transform` | Use `position`, `rotation` and `scale` of the entity itself. |
 | `entity.getObjectByName` | Use `find`. |
-| `entity.attach`, `entity.addChild`, `entity.setParent` | Set `child.parent = entity`. |
+| `entity.attach` | Set `child.parent = entity`. Its position, rotation and scale then count from there, so write them again when it must stay where it is. |
+| `entity.addChild`, `entity.setParent` | Set `child.parent = entity`. |
 | `entity.removeFromParent` | Set `entity.parent = null`. |
 | `entity.translateX`, `entity.translateY`, `entity.translateZ`, `entity.translate`, `entity.move` | Change `position`. |
 | `entity.rotateOnWorldAxis` | Use `rotateWorldY` for the world's up axis. |
@@ -454,7 +452,7 @@ A page that uses one of these names gets an error with the same answer. The Type
 | `entity.boundingBox`, `entity.getSize` | Use `bounds`. |
 | `entity.heightAt`, `entity.getHeightAt` | Use `scene.heightAt(x, z)`. |
 | `entity.fov`, `entity.fovY`, `entity.near`, `entity.far` | The lens is a component: `entity.set(Camera, { fovY: 40, nearZ: 0.1, farZ: 500 })`. |
-| `entity.light`, `entity.intensity` | The values of a lamp are in its component: `entity.set(Light, { type: 'Point', intensity: 800 })`. |
+| `entity.light`, `entity.intensity` | The values of a lamp are in its component: `entity.set(Light, { type: 'Point', intensity: 2_000_000 })`. |
 | `entity.antiAliasing`, `entity.antialias`, `entity.msaa` | It is in the component of the camera: `scene.camera.set(Camera, { antiAliasing: 'TAA' })`. |
 | `entity.on`, `entity.addEventListener`, `entity.onClick`, `entity.onclick` | Listen on the canvas, and `scene.pick(event)` says which entity is there. |
 | `entity.animations`, `entity.mixer` | Use `animation`. |
@@ -497,8 +495,10 @@ A page that uses one of these names gets an error with the same answer. The Type
 | `engine.destroy` | Use `dispose`. |
 | `engine.render` | `run` draws every frame; do the page's own work in `onFrame`. |
 | `engine.update`, `engine.tick`, `engine.setAnimationLoop`, `engine.on`, `engine.addEventListener`, `engine.onUpdate`, `engine.loop`, `engine.requestAnimationFrame` | Use `onFrame`. |
+| `engine.time`, `engine.clock`, `engine.elapsedTime` | Add up the first value of `engine.onFrame((dt) => ...)`. |
+| `engine.deltaTime` | It is the first value of `engine.onFrame((dt) => ...)`. |
 | `engine.resize`, `engine.setSize` | The engine follows the size of the canvas. |
-| `engine.setPixelRatio` | Give maxDrawingBufferPixels to `Engine.create`. |
+| `engine.setPixelRatio` | For half the width and height use `engine.scene.camera.set(Camera, { renderScale: 0.5 })`. `maxDrawingBufferPixels` of `Engine.create` limits the count of all pixels, and Infinity there gives each pixel of the screen. |
 | `engine.capture`, `engine.toBlob`, `engine.toDataURL`, `engine.readPixels` | Use `screenshot`. |
 | `engine.ready`, `engine.loaded`, `engine.isReady`, `engine.onReady`, `engine.onLoad` | Use `whenReady`. |
 | `engine.debug`, `engine.inspect`, `engine.status`, `engine.info`, `engine.errors` | Use `describe`. |
@@ -534,7 +534,6 @@ A page that uses one of these names gets an error with the same answer. The Type
 | `input.lockPointer`, `input.requestPointerLock`, `input.pointerLock`, `input.lock` | Call `canvas.requestPointerLock()` in a click: `mouseDelta` goes on while the pointer is locked. |
 | `input.isLocked` | The pointer is locked while `document.pointerLockElement` is the canvas. |
 | `input.exitPointerLock` | Call `document.exitPointerLock()`. |
-| `controls.enabled` | Set enableRotate, enableZoom and enablePan to false to hold the controls, or end them with `dispose()`. |
 | `controls.damping` | Use `dampingFactor`, the part of the way in 1/60 s. |
 | `controls.autoRotateSpeed` | Use `autoRotate`, in degrees per second. |
 | `controls.lookAt`, `controls.setTarget`, `controls.focus` | Set `target`, or call `frame`. |
@@ -551,7 +550,6 @@ A page that uses one of these names gets an error with the same answer. The Type
 | `controls.getPolarAngle` | Use `elevation`, in degrees above the target. |
 | `controls.minPolarAngle` | Use `maxElevation`, in degrees above the target: 90 is straight above it. |
 | `controls.maxPolarAngle` | Use `minElevation`, in degrees above the target: 0 keeps the camera level with it or higher. |
-| `fly.enabled` | Set speed and lookSpeed to 0 to hold the controls, or end them with `dispose()`. |
 | `fly.movementSpeed`, `fly.moveSpeed` | Use `speed`, in meters a second. |
 | `fly.rollSpeed` | The camera stays level. |
 | `fly.rotateSpeed`, `fly.pointerSpeed` | Use `lookSpeed`. |
@@ -560,10 +558,9 @@ A page that uses one of these names gets an error with the same answer. The Type
 | `fly.lock`, `fly.isLocked`, `fly.dragToLook` | A drag turns the camera: the controls leave the pointer on the page. |
 | `fly.boostSpeed` | Use `boost`, the factor of the speed while Shift is down. |
 | `fly.dampingFactor`, `fly.damping` | The camera turns and flies with the visitor, without a delay. |
-| `follow.enabled` | End the controls with `dispose()` to hold the camera. |
 | `follow.target`, `follow.follow`, `follow.setTarget` | End these controls with `dispose()`, and make new ones: `new FollowControls(scene.camera, car)`. |
 | `follow.offset`, `follow.position`, `follow.heading`, `follow.elevation` | Use `distance` and `height`: the camera stands behind the target. |
-| `follow.dampingFactor`, `follow.smoothing` | Use `damping`, in seconds. |
+| `follow.damping`, `follow.dampingFactor` | Use `smoothing`, in seconds. |
 | `follow.lookAt` | The camera looks at the middle of the target. Follow an entity at another place: `scene.create({ parent: car, position: [0, 2, 0] })`. |
 | `material.color`, `material.map`, `material.texture`, `material.metalness` | Change it with `material.set({ baseColor: 'blue' })`. |
 | `material.needsUpdate` | A change shows on the next frame by itself. |
@@ -586,6 +583,7 @@ A page that uses one of these names gets an error with the same answer. The Type
 | `scene.sun.castShadow`, `scene.sun.shadows` | Use `castsShadows`. |
 | `scene.sun.shadow` | Use `castsShadows` and `shadowMapSize`. |
 | `scene.sun.mapSize`, `scene.sun.shadowResolution` | Use `shadowMapSize`. |
+| `scene.sun.shadowDistance` | Call `scene.effects.set(ShadowSettingsEffect, { maxShadowDistance: 40 })`, in meters. |
 | `scene.sun.brightness` | Use `intensity`, in lux. |
 | `scene.sun.visible` | Use `enabled`. |
 | `scene.sky.time`, `scene.sky.hour` | Use `timeOfDay`, in hours. |
@@ -605,7 +603,7 @@ A page that uses one of these names gets an error with the same answer. The Type
 
 | There | Here |
 |---|---|
-| `camera.position.set(0, 2, 5)` | The same, and then `camera.lookAt([0, 1, 0])`: at the start the camera looks along +Z, away from the origin. The world is left-handed. From z = 5 you see the front of a model, as there, but +X is on the left of the picture. |
+| `camera.position.set(0, 2, 5)` | The same: at the start the camera looks along -Z, as there, and from z = 5 you see the front of a model. The world is left-handed, so +X is on the left of the picture. |
 | Your own numbers for places and turns | `scene.load` converts a file. In your own numbers change the sign of the `x` of each position, of `cube.rotation.y`, and of the `y` and the `z` of each quaternion. Change all of them or none: with none, the picture is the mirror image. |
 | `cube.rotation.y = Math.PI / 2` | `cube.rotation.y = 90`, in degrees, and `-90` when you changed the sign of `x`. When an object turns about more than one axis, use its `quaternion`: the three angles turn in another order here. |
 | `cube.scale.setScalar(2)` | `cube.scale = 2` |
@@ -632,7 +630,7 @@ A negative `scale` mirrors the entity, and reads back negative.
 
 **Points.** A point goes in as `[x, y, z]` or `{ x, y, z }` (a `Float32Array` or `Float64Array` is an array too). The entity copies the numbers: a later change of the array moves nothing, and `a.position = b.position` does not tie the two together. A read is live, so take `{ ...cube.position }` or `[...cube.position]` for a copy that stays.
 
-**Colors.** A color goes in as a CSS color (`'red'`, `'#ff8800'`, `'rgb(255 136 0)'`, `'hsl(32 100% 50%)'`) or a number (`0xff8800`), which are sRGB as in a style sheet. `[r, g, b]` and `{ r, g, b }` are linear light; there a channel of a color field that glows can be above 1. A read gives linear light with names, `{ r, g, b, a }`. So it is for every color field of a component and for `scene.sun.color`.
+**Colors.** A color goes in as a CSS color (`'red'`, `'#ff8800'`, `'rgb(255 136 0)'`, `'hsl(32 100% 50%)'`) or a number (`0xff8800`), which are sRGB as in a style sheet. `[r, g, b]` and `{ r, g, b }` are linear light; there a channel of a color field that glows can be above 1. The color of a light, `scene.sun.color` and `scene.background` go from 0 to 1 and refuse more: the strength of a light is its `intensity`. Only a color that a read gave goes back into a light as it is. A read gives linear light with names, `{ r, g, b, a }`. So it is for every color field of a component and for `scene.sun.color`.
 
 ## Materials
 
@@ -642,7 +640,7 @@ One material can be on any number of meshes, and `red.set({ baseColor: 'blue' })
 
 **A picture.** The URL can have any form that gives the file: `wood.jpg`, the `data:` URL that a bundler writes for a small file, `URL.createObjectURL(file)` for a file that the user opened. A picture shows when it has loaded; one that does not load is an uncaught error of the page that names the URL and the cause. The alpha channel of a picture is not used: a picture with holes covers the whole surface. `opacity` makes a surface transparent.
 
-**The materials of a model** come from its file, and each part has its own: `car.find('Door').material.set({ baseColor: 'red' })` paints the door, keeps its pictures, and leaves the other doors as they are. The color tints the picture, so `{ baseColor: 'red', baseColorTexture: null }` gives a plain red. `car.findMaterial('Paint')` takes the name of the material in the file, and changes each part that has it. `door.material.dispose()` takes the page's changes back.
+**The materials of a model** come from its file, and each part has its own: `car.find('Door').material.set({ baseColor: 'red' })` paints the door, keeps its pictures, and leaves the other doors as they are. The color tints the picture, so `{ baseColor: 'red', baseColorTexture: null }` gives a plain red. `car.findMaterial('Paint')` takes the name of the material in the file, and changes each part that has it. `door.material.reset()` takes the page's changes back: the door looks as in its file. The material itself ends with the model.
 
 **A mark** covers a part for a moment, for example the one under the pointer: `door.material = mark`, a material of `scene.createMaterial`. `door.material = null` ends the mark, and the door looks as before it, with its paint.
 
@@ -656,22 +654,23 @@ A part with several materials gives them as one. `set` changes all of them, and 
 - A part whose picture cuts it out, such as leaves, fades with the soft edge of that picture, so its outline can change at the first step.
 - `scene.pick` finds a transparent object at each opacity, also at 0. When an object follows the pointer, switch it off for the call: `cube.enabled = false; const hit = scene.pick(event); cube.enabled = true;`. The picture never shows it switched off.
 
-`red.dispose()` says that the page is done with the material: a mesh that has it still draws with it, and the engine frees it with the last such mesh. The engine keeps a loaded picture until `engine.dispose()`, so a second material with the same URL shows it at once.
+`red.dispose()` says that the page is done with a material of `scene.createMaterial`: a mesh that has it still draws with it, and the engine frees it with the last such mesh. The engine keeps a loaded picture until `engine.dispose()`, so a second material with the same URL shows it at once.
 
 ## The camera
 
-**At the start** the camera stands at `[0, 1.5, -5]` and looks along +Z, with +X on the right. So it sees the back of a model that stands at the origin, and `controls.frame(model)` goes to the front. Its lens takes 60 degrees from the bottom of the picture to the top: `scene.camera.set(Camera, { fovY: 40 })` makes that 40.
+**At the start** the camera stands at `[0, 1.5, 5]` and looks along -Z. So it sees the front of a model that stands at the origin, which is the side that the sun lights. Its lens takes 60 degrees from the bottom of the picture to the top: `scene.camera.set(Camera, { fovY: 40 })` makes that 40.
 
-**Without controls** the page places the camera like each other entity: `scene.camera.position = [0, 3, -8]`, and then `scene.camera.lookAt([0, 1, 0])`.
+**Without controls** the page places the camera like each other entity: `scene.camera.position = [0, 3, 8]`, and then `scene.camera.lookAt([0, 1, 0])`.
 
 **More than one camera.** An entity with a `Camera` is a camera, and `scene.camera` says which one draws. `const shot = scene.create({ position: [4, 2, 6] })`, `shot.set(Camera, { fovY: 35 })` and `shot.lookAt([0, 1, 0])` make one, and the picture stays as it is.
 
 - `scene.camera = shot` cuts to it.
 - `shot.enabled = false` goes back to the camera that drew before it, also after several cuts. `scene.camera = shot` switches it on again.
+- Leave the `priority` of each `Camera` at 0, and `scene.camera` decides. A camera with a higher one keeps the picture: `scene.camera = shot` throws then, and its text names that camera.
 - A camera sees 3,000 m far: `farZ` sets it.
 - Each camera can have [controls](#the-camera-around-a-model) of its own. While another camera draws, `OrbitControls` and `FlyControls` wait, and `FollowControls` keep their camera behind the entity.
 
-**Left and right.** The front of a model is its +Z side, so from there, as after `controls.frame(model)`, +X is on the left. Three things from the left to the right of that picture stand at x = 1, 0 and -1.
+**Left and right.** The front of a model is its +Z side, so from there, as at the start and after `controls.frame(model)`, +X is on the left. Three things from the left to the right of that picture stand at x = 1, 0 and -1.
 
 ## The camera around a model
 
@@ -682,12 +681,14 @@ A part with several materials gives them as one. `set` changes all of them, and 
 - `controls.autoRotate = 20` takes the camera around by 20 degrees in each second, until the visitor drags: then it is 0.
 - `controls.target.copy(car.worldPosition)` in `engine.onFrame` follows a car, also one below a parent.
 - `scene.camera.position = [0, 2, 8]` puts the camera there, and the controls go on from that place around their target. Where the camera looks is `controls.target` alone, so `lookAt` on the camera does nothing, and the console says so once.
-- `minDistance`, `maxDistance`, `minElevation` and `maxElevation` hold at all times: `controls.minElevation = 0` keeps a turn at the height of the target or above it; a drag with the right button moves the target.
+- `minDistance`, `maxDistance`, `minElevation` and `maxElevation` hold at all times: `controls.minElevation = 0` keeps a turn at the height of the target or above it; a drag with the right button moves the target. A lower limit above the upper one holds the camera at the lower one, and the console says so.
 - The camera stays 0.5 m over [a terrain](#a-terrain), so no drag and no zoom takes it into a hill. It comes down again behind the hill, because `elevation` and `distance` keep their values.
 
 After a drag, and with `seconds`, the camera needs a moment to get there, and a write meanwhile changes where it goes: `const { heading } = controls; controls.frame(model, { elevation: 80, seconds: 1 }).heading = heading;` moves above the model and stays on the side where the camera is. For a camera with `perspective: false`, `distance`, the wheel and a pinch set its `orthographicSize`, the height of the picture.
 
 **The gestures.** A drag with the left button or one finger turns, a drag with the right button (or with Shift) or two fingers pans, and the wheel or a pinch zooms. `enableRotate`, `enablePan` and `enableZoom` switch them off. On a page that scrolls, set `controls.enableZoom = false`: the wheel and a swipe up or down over the canvas then scroll the page, and a swipe to the side still turns the camera.
+
+**Hold the controls.** While `controls.enabled` is false they write no camera, and the pointer, the wheel and the fingers are the page's: for a drag of an object, a menu over the scene, or a camera move of your own. `controls.enabled = true` goes on from where the camera stands and looks at `controls.target` again. After a camera move of your own, first set that target to the point that the camera looks at. A `controls.frame(model)` meanwhile is where it goes then. The controls that fly and the ones that follow have the same switch.
 
 **Clicks.** A `click` listener on the canvas hears clicks and not the end of a drag. The controls have no events of their own: a `pointerdown` listener on the canvas hears a drag start.
 
@@ -706,7 +707,7 @@ A camera has one set of controls: `controls.dispose()` ends the ones that it has
 **`const follow = new FollowControls(scene.camera, car)`** stays behind an entity that moves and turns, and looks at the middle of it. Behind is the side opposite to its +Z. It is for an entity that steers, such as a car. A character that walks where the camera looks needs `OrbitControls`: [A character that walks](#a-character-that-walks).
 
 - `follow.distance` and `follow.height` are in meters, behind the middle of the entity and above its place. Without them the size of the entity gives them: `new FollowControls(scene.camera, car, { distance: 8, height: 3 })`.
-- When the entity turns, the camera swings behind it. `follow.damping` is the time for about two thirds of that way, in seconds (0.25); 0 is no smoothing.
+- When the entity turns, the camera swings behind it. `follow.smoothing` is the time for about two thirds of that way, in seconds (0.25); 0 is no smoothing.
 - `scene.camera.position = [0, 2, 8]` puts the camera there, and it goes back behind the entity from that place. New controls put the camera behind their entity at once.
 - The camera stays 0.5 m over the [land](#a-terrain) while the entity is over it. An entity in a tunnel has its camera in the tunnel. The camera does not go around what stands between it and the entity, and water does not hold it.
 - A car that W, A, S and D drive: `car.rotation.y += 90 * dt * input.move.x` steers it, and with `const { forward } = car, way = 15 * dt * input.move.y;` the lines `car.position.x += way * forward.x` and `car.position.z += way * forward.z` move it ahead and back.
@@ -727,7 +728,7 @@ An HTML element follows an object with `scene.project`. The element starts at th
 <canvas></canvas>
 <p hidden>Robot</p>
 <script type="module">
-  import { Engine, OrbitControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs';
+  import { Engine, OrbitControls } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.31-alpha.1/openengine.mjs';
 
   const engine = await Engine.create({ canvas: document.querySelector('canvas') });
   const { scene } = engine, label = document.querySelector('p');
@@ -760,23 +761,23 @@ The sun casts shadows from the start: `scene.sun.castsShadows = false` switches 
 | `VolumetricClouds` | Clouds that drift. `{ castShadows: true }` lets them shade the scene below. | The look has it. |
 | `HeightFogEffect` | A thin haze that starts 150 m from the camera, in the color of the sky. The code makes a fog that hides what is 100 m away. `{ colorMode: 'FixedColor', emissive: [9, 9, 9] }` gives it a color of its own, here a gray for the late afternoon: the fields of the haze stand below. | `scene.effects.set(HeightFogEffect, { minDistance: 20, smoothLength: 20, maxDistance: 100 })` |
 | `AmbientOcclusionEffect` | Contact shade. | The look has it. |
-| `BloomEffect` | Glow. `lensDirtEnabled` puts dirt on the lens, which shows where bright light falls on it, such as with the sun in the picture. The first one downloads its picture, about 3 MB, and the dirt comes in when it is there. | The look has it. Dirt: `scene.effects.set(BloomEffect, { lensDirtEnabled: true })` |
+| `BloomEffect` | Glow of what is brighter than `threshold`: a lower one lets more of the picture glow, and `intensity` is how much. `lensDirtEnabled` puts dirt on the lens, which shows where bright light falls on it, such as with the sun in the picture. The first one downloads its picture, about 3 MB, and the dirt comes in when it is there. `lensDirtIntensity` is its strength. | The look has it. Dirt: `scene.effects.set(BloomEffect, { lensDirtEnabled: true })` |
 | `ColorGradeEffect` | The contrast and the colors of the picture. The code makes it gray. | `scene.effects.set(ColorGradeEffect, { saturation: 0 })` |
 | `ShadowSettingsEffect` | How far and how soft the shadows of the sun are. | The look has it. |
 | `VignetteEffect` | Dark corners. | `scene.effects.set(VignetteEffect, { intensity: 0.4 })` |
-| `DepthOfFieldEffect` | Blur of what is out of focus. The camera has the lens: a smaller `fovY` and a smaller `aperture` blur more, and `focusDistance` is in meters. | `scene.effects.set(DepthOfFieldEffect, {})` and `scene.camera.set(Camera, { fovY: 25, aperture: 1.4, focusDistance: 5 })` |
+| `DepthOfFieldEffect` | Blur of what is out of focus. The camera has the lens: a smaller `fovY`, a smaller `aperture` and a larger `sensorHeightMm` blur more, and `focusDistance` is in meters. `maxRadius` is the largest blur, in pixels. | `scene.effects.set(DepthOfFieldEffect, {})` and `scene.camera.set(Camera, { fovY: 25, aperture: 1.4, focusDistance: 5 })` |
 | `FastBlurEffect` | A simpler blur with a focus of its own, which needs no other lens. What is nearer than the focus stays sharp; `nearBlur: true` blurs it too. | `scene.effects.set(FastBlurEffect, { intensity: 1, focusDistance: 5, focusRange: 2 })` |
 | `VolumetricFogEffect` | Fog that the sun and the sky light. With `{}` it is haze over some hundred meters. The code makes thick fog. | `scene.effects.set(VolumetricFogEffect, { density: 0.05 })` |
 | `ExposureAdjustmentEffect` | A brighter or a darker picture, in stops. It is there for a box with effects of its own (below): for the whole picture, `exposureCompensation` of the camera does the same, and `setLook` leaves it alone. | `scene.effects.set(ExposureAdjustmentEffect, { compensation: 1 })` |
 | `ScreenSpaceReflectionsEffect` | Smooth surfaces show what else is in the picture. With MSAA, which a page has from the start, it draws nothing and the console says so. | `scene.effects.set(ScreenSpaceReflectionsEffect, {})` and `scene.camera.set(Camera, { antiAliasing: 'TAA' })` |
 | `ColorFilterEffect` | A color over the picture. | `scene.effects.set(ColorFilterEffect, { color: 'orange' })` |
-| `CubeLutEffect` | The colors of a color table, a `.cube` file that a photo or film program writes. `intensity` from 0 to 1 says how much of it. A table that is made for the light of the scene, before the look, takes `stage: 'Grade'` too. | `scene.effects.set(CubeLutEffect, { lutAssetGuid: await scene.loadColorTable('looks/film.cube') })` |
+| `CubeLutEffect` | The colors of a color table, a `.cube` file that a photo or film program writes. `intensity` from 0 to 1 says how much of it. A table that is made for the light of the scene, before the look, takes `stage: 'Grade'` too. | `scene.effects.set(CubeLutEffect, { lut: await scene.loadColorTable('looks/film.cube') })` |
 | `ContrastAdaptiveSharpenEffect` | Sharper edges. | `scene.effects.set(ContrastAdaptiveSharpenEffect, { strength: 1 })` |
 | `DebandEffect` | No steps in a smooth sky. You see only that the steps are gone. | `scene.effects.set(DebandEffect, {})` |
-| `ChromaticAberrationEffect` | The color edges of a lens. | `scene.effects.set(ChromaticAberrationEffect, { intensity: 5, startOffset: 0 })` |
-| `FilmSimulationEffect` | The grain and the marks of film. | `scene.effects.set(FilmSimulationEffect, {})` |
+| `ChromaticAberrationEffect` | The color edges of a lens, toward the corners. `longitudinalIntensity` blurs red and blue out of the focus, by up to 8 pixels, and `comaIntensity` draws bright points out toward the corners, by up to 64. | `scene.effects.set(ChromaticAberrationEffect, { intensity: 5, startOffset: 0 })` |
+| `FilmSimulationEffect` | The grain and the marks of film: `grainIntensity` is 0 to 4, and `dustAmount` is how much dirt lies on it. | `scene.effects.set(FilmSimulationEffect, { grainIntensity: 3 })` |
 | `CrtEffect` | The picture of an old monitor. | `scene.effects.set(CrtEffect, { curvature: 0.3, scanlines: 0.8 })` |
-| `VhsEffect` | The picture of a video tape. | `scene.effects.set(VhsEffect, {})` |
+| `VhsEffect` | The picture of a video tape: `wobble`, `tracking`, `tapeNoise`, `scanlines` and `chromaStreaks` are its faults, each from 0 to 2. `colorBleedOffset` is how far the colors run to the side, in pixels, up to 16, and `overlaySize` is the size of its clock, up to 4. | `scene.effects.set(VhsEffect, { wobble: 2, colorBleedOffset: 10 })` |
 | `HeatDistortionEffect` | Hot air that trembles: from `distanceStart` on, and in full from `distanceEnd` on. Both are parts of the camera's `farZ`: 0.001 is 3 m on a page. With a higher `directionalFalloff`, only the air near the horizon trembles. | `scene.effects.set(HeatDistortionEffect, { strength: 10, distanceStart: 0, distanceEnd: 0.001, directionalFalloff: 0 })` |
 
 The values are strong, so that you see at once what an effect does. Go down from there.
@@ -810,6 +811,8 @@ if (!canvas) throw new Error('The page needs a <canvas> element.');
 const engine = await Engine.create({ canvas });
 const scene = engine.scene;
 scene.create({ mesh: 'Cube', position: [0, 0.5, 0], material: scene.createMaterial({ baseColor: 'red' }) });
+scene.camera.position = [0, 1.5, 5];
+scene.camera.lookAt([0, 0.5, 0]);
 const grayRoom = scene.create({ name: 'Gray room', position: scene.camera.position, scale: 4 });
 grayRoom.set(PostProcessVolume, { isGlobal: false, priority: 10, blendDistance: 0 });
 grayRoom.set(ColorGradeEffect, { saturation: 0 });
@@ -830,10 +833,11 @@ It costs GPU time every frame. On a page it is a preview: creases and the place 
 
 ## Exposure and emission
 
-The camera meters the scene's geometry, not the sky, and exposes its average to middle gray, like a photograph. It adapts as an eye does: when you make the sun half as strong, the picture looks almost the same a moment later. After a jump of the hour from noon to midnight the picture is black for about two seconds, and it has its final brightness after about ten. `scene.camera.set(Camera, { autoExposureSpeedUp: 4 })` makes that four times as fast.
+The camera meters the scene's geometry, not the sky, and exposes its average to middle gray, like a photograph. By day it goes no darker than the light of the sun and the sky asks for, so a white floor and snow stay light. It adapts as an eye does: when you make the sun half as strong, the picture looks almost the same a moment later. After a jump of the hour from noon to midnight the picture is black for about two seconds, and it has its final brightness after about ten. `scene.camera.set(Camera, { autoExposureSpeedUp: 4 })` makes that four times as fast.
 
 - **A brighter or a darker picture**: `scene.camera.set(Camera, { exposureCompensation: 2 })` brightens it by two stops, and a negative value darkens it, in any of the camera's exposure modes.
-- **An exposure that holds**: `scene.camera.set(Camera, { exposureControl: 'Manual', manualExposureEV: 15 })`. A higher number gives a darker picture, and a change of the light then shows as it is.
+- **Snow toward the evening, or a black floor**: by day the camera keeps snow and white sand light. Toward the evening it makes them gray, and it makes a black floor too bright at each hour. `scene.camera.set(Camera, { autoExposureMeter: 'Lights' })` measures the light of the sun and the sky that falls on the ground, and not the picture: snow is white from morning to evening and stays dark at night, and a turn of the camera changes no brightness. It counts no lamp and no wall, so for a room keep `'Picture'`, the meter of the start.
+- **An exposure that holds**: `scene.camera.set(Camera, { exposureControl: 'Manual', manualExposureEV: 15 })`. Write both: `manualExposureEV` alone changes nothing, and the console says so. A higher number gives a darker picture, and a change of the light then shows as it is.
 
 A model's emissive materials glow at the brightness that the file gives them. `scene.load(url, { emissiveStrength: 8 })` multiplies it (0 or more, default 1). The materials belong to the URL, so every copy of that model shows the strength of its latest load.
 
@@ -855,8 +859,8 @@ if (!canvas) throw new Error('The page needs a <canvas> element.');
 const engine = await Engine.create({ canvas });
 const scene = engine.scene;
 scene.create({ mesh: 'Plane', scale: [200, 1, 200] });
-for (const x of [-1.5, 1.5]) scene.create({ mesh: 'Cube', position: [x, 0.5, 1] });
-scene.camera.position = [0, 2, -7];
+for (const x of [-1.5, 1.5]) scene.create({ mesh: 'Cube', position: [x, 0.5, -1] });
+scene.camera.position = [0, 2, 7];
 const lamp = scene.create({ name: 'Lamp', position: [0, 2, 0] });
 lamp.set(Light, { type: 'Point', color: '#ffb066', range: 20, castsShadows: true });
 
@@ -882,8 +886,8 @@ engine.run();
 
 By default the camera draws with 4x MSAA at the drawing buffer's full resolution. On a phone, the GPU time of a frame follows the number of pixels that it shades, so a lower render scale is the strongest way to make a frame faster. Of the effects, the clouds cost the most. A browser does not tell a page how fast the graphics chip is, but a page can ask for a touch screen, which phones, tablets and some laptops have: `if (navigator.maxTouchPoints > 1) scene.effects.set(VolumetricClouds, { enabled: false })`. Two `Camera` fields control the pixels:
 
-- `antiAliasing`: `'Default'` is the mode of the engine, MSAA. The others are `'Off'`, `'MSAA'` (the sample count comes from `msaaSamples`), `'TAA'`, `'FXAA'`, `'SMAA'` and `'TemporalFXAA'`, which is FXAA over two frames.
-- `renderScale`: `0` uses the engine's scale, which is 1. A value from 0.25 to 2 draws the scene at that fraction of the width and height, then scales the result to the canvas. TAA does the upscale when it runs. The user interface is not scaled.
+- `antiAliasing`: `'Default'` is the mode of the engine, MSAA. The others are `'Off'`, `'MSAA'` (the sample count comes from `msaaSamples`, which counts in no other mode), `'TAA'`, `'FXAA'`, `'SMAA'` and `'TemporalFXAA'`, which is FXAA over two frames.
+- `renderScale`: `0` uses the engine's scale, which is 1: the scene has each pixel of the drawing buffer. A value from 0.25 to 2 draws the scene at that fraction of the width and height, then scales the result to the canvas. An exported game (`project`) draws as its project says: by default its scene has one pixel for each CSS pixel, also on a sharp screen. TAA does the upscale when it runs. The user interface is not scaled.
 
 A render scale works with every anti-aliasing mode. With MSAA the camera draws and resolves its samples at the lower resolution, then scales the resolved image up to the canvas. TAA needs the sky: with a `scene.background` the camera draws with MSAA in its place, and with a transparent one also in place of `'FXAA'`, `'SMAA'` and `'TemporalFXAA'`.
 
@@ -898,7 +902,7 @@ engine.run();
 // engine.scene.camera.set(Camera, { antiAliasing: 'Default', renderScale: 0 }) restores the defaults.
 ```
 
-One measurement, in October 2026 on a Pixel 6 in landscape with a drawing buffer of one megapixel: a frame of the model viewer took 66.6 ms with the defaults and 22.3 ms with TAA at a render scale of 0.5. The image is softer. This release draws more for each frame (clouds, haze, bloom, ambient occlusion and a color grade) and is not measured yet, so compare both on your own page before you choose.
+One measurement, in October 2026 on a Pixel 6 in landscape with a drawing buffer of one megapixel, which is more than a phone has by default today: a frame of the model viewer took 66.6 ms with the defaults, which draw each pixel of that buffer, and 22.3 ms with TAA at a render scale of 0.5. The image is softer. This release draws more for each frame (clouds, haze, bloom, ambient occlusion and a color grade) and is not measured yet, so compare both on your own page before you choose.
 
 ## Many entities at once
 
@@ -1005,6 +1009,7 @@ for (let i = 0; i < 200; ++i) {
 }
 await Promise.all(trees);
 
+camera.position = [0, 1.7, 0];          // the walk starts in the middle: no tree is nearer than 10 m
 const look = new FlyControls(camera);   // a drag looks around
 look.speed = 0;                         // and the keys do not fly
 engine.onFrame((dt) => {
@@ -1043,11 +1048,12 @@ engine.run();
 - **The level is the height of the calm water**, 0 without it. The call gives the sea: `const sea = scene.createSea()`, and `sea.position.y = 3` moves the water later. `x` and `z` change nothing, because the sea goes to the horizon on all sides.
 - **The waves come from the wind of the scene**, which a page cannot change yet. `sea.set(OceanWaveSpectrum, { multiplier: 0.5 })` makes them half as high.
 - **The color of deep water:** `sea.set(OceanSurface, { deepColor: 'teal' })`. Import both components from the package.
+- **The water around a camera below the surface** is a strong blue. It gets a color of its own with `sea.set(OceanSurface, { underwaterColors: true, underwaterColor: [0.02, 0.13, 0.17], underwaterFogDensity: [0.35, 0.09, 0.07] })`. The last list is how much red, green and blue the water takes away for each meter: with smaller numbers one sees farther. The sea from above stays as it is.
 - **Nothing floats.** No call gives the height of a wave. Hold a boat at `sea.position.y`; it does not move with the waves.
 - **The water is there at once.** The first sea of an engine downloads two pictures, of its ripples and its foam, about 0.44 MB. `await engine.whenReady()` waits for them. When they do not load, the console says so, and the water stays. In a game that the editor exported, the engine computes both, unless a scene of the game names the pictures.
 - **A camera that walks into the water** on a gentle beach has the view under it there in time. One that starts at the water, runs, flies or is put there at once can come first: the page then still builds that view, and until it is built, the ground is seen clear, as in air. That can take up to 20 seconds, also on a later visit. When you put the camera there, keep a cover on the canvas and take it off after `await engine.whenReady()`: it waits for that view too. On a page where people dive soon, do this once at the start, put the camera back and wait once more: the view stays for the whole visit.
 - **A scene has one sea.** A second call throws until `sea.destroy()`, and `sea.clone()` throws.
-- **What it does not do yet.** The water mirrors the sky and no objects. The sea does not know how deep it is over a terrain, so the waves keep their height up to the beach, and the foam there is a thin line where the water touches the ground. In `OceanSurface`, `shorelineFoamMaxDepth`, `shorelineFoamStrength`, `subSurfaceDepthMax` and `subSurfaceDepthPower` change nothing yet, nor does `respectShallowWaterAttenuation` of `OceanWaveSpectrum`, and `planarReflections` changes only the view from under the water.
+- **What it does not do yet.** The water mirrors the sky and no objects. The sea does not know how deep it is over a terrain, so the waves keep their height up to the beach, shallow water has the color of deep water, and the foam there is a thin line where the water touches the ground. `planarReflections` of `OceanSurface` changes only the view from under the water.
 
 ## The keys and the mouse
 
@@ -1109,6 +1115,8 @@ if (!canvas) throw new Error('The page needs a <canvas> element.');
 const engine = await Engine.create({ canvas });
 const { input, scene } = engine, { camera } = scene;
 const hero = scene.create({ name: 'Hero', mesh: 'Capsule', position: [0, 1, 0] });
+camera.position = [0, 3, 8];
+camera.lookAt(hero);
 
 engine.onFrame((dt) => {
     let { x, y } = input.move;
@@ -1187,6 +1195,8 @@ Meters; degrees for each angle, in `entity.rotation`, `OrbitControls`, `scene.sk
 
 A `Light` of the type `'Volume'` is a point light that casts no shadow: write `'Point'`.
 
+**The color of a lamp** is `color`, or a temperature in kelvin: `lamp.set(Light, { useColorTemperature: true, colorTemperature: 2700 })` is a warm bulb. A candle has about 1,900, the sun at noon 5,500, and a cold white tube 6,500. `color` still tints it.
+
 A number in candelas, for example from a page that you had before, goes in with its unit: `{ type: 'Point', intensity: 64, intensityUnit: 'Candela' }`.
 
 The lumens of a spot light leave through its cone: in lumens a narrower beam gets brighter, and in candelas it keeps its brightness. A bulb of 1,500 lumens gives 119 lux at 1 m, so beside the noon sun it does not show. Make it evening, or use a floodlight of 2,000,000 lumens. The light of a lamp ends at its `range`: 10 m for a new point light and 12 m for a new spot light. A spot light shines along its +Z, in a cone of `outerConeAngle` degrees from the middle to the edge.
@@ -1205,7 +1215,7 @@ The lumens of a spot light leave through its cone: in lumens a narrower beam get
 
 **Another origin.** A model or a picture from another origin loads only when its host answers with CORS headers (`Access-Control-Allow-Origin`): the library reads the file's bytes, and a browser hands a page another origin's bytes only with CORS (`Cross-Origin-Resource-Policy` alone does not do it). Serve assets from the page's own origin, or from a host that sends those headers.
 
-**What a `.glb` file can have.** Metal and roughness materials with all their pictures, `KHR_materials_emissive_strength`, `KHR_materials_ior`, `KHR_materials_specular`, `KHR_texture_transform`, `KHR_mesh_quantization`, skins and clips. PNG and JPEG pictures. The lights and the cameras of a file do not come along: make them with `scene.create` and `Light`. A material without light (`KHR_materials_unlit`) is lit like the others.
+**What a `.glb` file can have.** Metal and roughness materials with all their pictures, `KHR_materials_emissive_strength`, `KHR_materials_ior`, `KHR_materials_specular`, `KHR_texture_transform`, `KHR_mesh_quantization`, skins and clips. PNG and JPEG pictures. Lights (`KHR_lights_punctual`), which keep the brightness of the file: `model.find('Bulb_light')` gives the light of the node "Bulb", and `for (const lamp of scene.query([Light])) lamp.enabled = false` switches the lights of all models off, with those that the page made. Cameras, which arrive switched off: `scene.camera = model.find('Shot_camera')` draws with the camera of the node "Shot". A material without light (`KHR_materials_unlit`) is lit like the others.
 
 **Glass and other layers.** `KHR_materials_transmission`, `KHR_materials_volume`, `KHR_materials_clearcoat`, `KHR_materials_sheen`, `KHR_materials_iridescence` and `KHR_materials_anisotropy` draw with the numbers of the file, and a clear coat with its normal picture. Their other pictures do not draw yet. The first material with one of these layers brings the shaders of all of them, about 1.4 MB. Until they are there, the part draws without the layers, and glass as a plain transparent surface, with each color and picture that the page sets. `await engine.whenReady()` waits for them. When they do not come, the part stays as it is, `whenReady()` resolves, and the console names the material, its layers and the reason.
 
@@ -1227,7 +1237,7 @@ Each different set of layers is a program of its own for the browser. It builds 
 
 **What is refused:** Draco and Basis pictures, when the file needs them. Another extension that the file needs is refused by its name; one that the file only uses is ignored, and with `logLevel: 'Info'` the console names it. For the two that hold a whole material (`KHR_materials_unlit`, `KHR_materials_pbrSpecularGlossiness`) it is a warning, because the model can look wrong.
 
-**While it loads**, the engine keeps running: frames, `onFrame` callbacks, the orbit camera and every other call work as usual. The promise resolves when the engine can draw the model, with its pictures and its programs. Loads run side by side: `Promise.all` of ten loads downloads ten files at the same time, and each promise resolves when its own model is there. A load also completes before `engine.run()`, so a page can await its model first and start the frame loop after. `scene.load(url, { signal })` ends one load: when the page aborts the signal, the download stops and the promise rejects with the code `'Aborted'`.
+**While it loads**, the engine keeps running: frames, `onFrame` callbacks, the orbit camera and every other call work as usual. The promise resolves when the engine can draw the model, with its pictures and its programs. It speaks for this model alone: the sky, the light and your other objects can still be on their way, and `await engine.whenReady()` waits until the whole picture is complete. Loads run side by side: `Promise.all` of ten loads downloads ten files at the same time, and each promise resolves when its own model is there. A load also completes before `engine.run()`, so a page can await its model first and start the frame loop after. `scene.load(url, { signal })` ends one load: when the page aborts the signal, the download stops and the promise rejects with the code `'Aborted'`.
 
 ## Download progress
 
@@ -1242,8 +1252,9 @@ if (!canvas || !status) throw new Error('The page needs a <canvas> and an <outpu
 const engine = await Engine.create({ canvas, onProgress: ({ loaded, total }) => {
     status.value = loaded < total ? `Loading the engine ${Math.floor((100 * loaded) / total)}%` : 'Starting the engine…';
 } });
+status.value = 'Loading the robot…';
 const model = await engine.scene.load('models/robot.glb', { onProgress: ({ loaded, total }) => {
-    status.value = total ? `Loading the robot ${Math.floor((100 * loaded) / total)}%` : 'Loading the robot…';
+    status.value = `Loading the robot ${Math.floor((100 * loaded) / total)}%`;
 } });
 new OrbitControls(engine.scene.camera).frame(model);
 engine.run();
@@ -1251,7 +1262,7 @@ await engine.whenReady();
 status.value = '';
 ```
 
-**Take the status, or a cover, off after `engine.whenReady()`**, as the last lines do. It resolves when all that the page made and asked for is in the picture, also the sky and a texture that you gave to a material. Only [the fine shape of new land](#known-faults-and-what-to-do-instead) can come later. `scene.load` answers for its own model alone. When nothing of the picture moves for 60 seconds, because a host does not answer, `whenReady` resolves as well, and the console names what is still open.
+**Take the status, or a cover, off after `engine.whenReady()`**, as the last lines do. It resolves when all that the page made and asked for is in the picture, also the sky and a texture that you gave to a material. `scene.load` answers for its own model alone. When nothing of the picture moves for 60 seconds, because a host does not answer, `whenReady` resolves as well, and the console names what is still open.
 
 A page can wait before it starts the frames, too. The scene is loaded and its programs are ready then: the next picture shows it whole.
 
@@ -1272,7 +1283,7 @@ engine.run();
 
 The bytes are network bytes when the server sends `Content-Length` (a file it compresses counts its compressed size), and otherwise the file's decompressed bytes. `loaded / total` is the fraction done either way, so show a percentage rather than megabytes. `loaded` never decreases.
 
-`total` is 0 while a size is unknown (draw the bar without a value then): a model that the server compresses has none until it has arrived, and a `.gltf` has none until the server has answered for each file that it names. The total of `Engine.create` is known from the first report, which has `loaded` 0. A URL that the engine already has, or that another call loads, reports nothing.
+`total` is never 0: the first report waits until the size is known, so show a text or a bar without a value before it. For a `.gltf` that is when the server has answered for each file that it names. The size of a color table that the server compresses, and of such a picture of a `.gltf`, is known when it has arrived. The total of `Engine.create` is known from the first report, which has `loaded` 0. A URL that the engine already has, or that another call loads, reports nothing.
 
 A server that compresses the files sends less, so turn on compression for `.js`, `.mjs` and `.wasm` files.
 
@@ -1298,7 +1309,7 @@ The host of the site needs the same two.
 
 `Engine.create({ canvas, threads: 'Auto' })`, the default, takes the threaded build when the page is isolated and the single-threaded one otherwise. With `logLevel: 'Info'` the console says which it picked and why.
 
-**A page with a `Content-Security-Policy`** needs `'wasm-unsafe-eval'` in its `script-src`: a browser compiles no WebAssembly without it. The threaded build also needs `worker-src 'self' blob:`, because the engine starts its workers from a `blob:` address, and without it the page runs the single-threaded build. Vite writes a script below 4 KB into the page as a `data:` address, which such a policy refuses, and the script that mixes the sound is one: the sound then plays on the page's own thread, and a long frame leaves a gap in it. Set `build: { assetsInlineLimit: 0 }` in `vite.config`. A policy with a `connect-src` must name in it the hosts of the engine's files, the models and the pictures, `blob:` for a file that the user opens, and `data:` for a picture in a `data:` URL.
+**A page with a `Content-Security-Policy`** needs `'wasm-unsafe-eval'` in its `script-src`: a browser compiles no WebAssembly without it. The threaded build also needs `worker-src 'self' blob:`, because the engine starts its workers from a `blob:` address, and without it the page runs the single-threaded build. When the engine's files come from another host, such as a CDN, name that host in `script-src` and in `worker-src`: the page and each worker load the engine's script from it, and `Engine.create` fails when the policy refuses that. Vite writes a script below 4 KB into the page as a `data:` address, which such a policy refuses, and the script that mixes the sound is one: the sound then plays on the page's own thread, and a long frame leaves a gap in it. Set `build: { assetsInlineLimit: 0 }` in `vite.config`. A policy with a `connect-src` must name in it the hosts of the engine's files, the models and the pictures, `blob:` for a file that the user opens, and `data:` for a picture in a `data:` URL.
 
 `threads: 'Off'` takes the single-threaded build on each page, for example to see on an isolated page what a visitor of a page without the headers gets.
 
@@ -1367,8 +1378,22 @@ The library loads the engine's files from the folder that `openengine.mjs` is se
 ## Examples
 
 - **`examples/one-file.html`** is the page of [Start with one HTML file](#start-with-one-html-file), and **`examples/first-scene.html`** the finished page of [TUTORIAL.md](https://github.com/Game-Crafters-Guild/opengine-web/blob/main/package/TUTORIAL.md). Each is one file that you can open from your disk.
-- **`examples/terrain.html`** is one file too: a walk with W, A, S and D over hills with 200 trees. The camera and the trees stand on the land through `scene.heightAt` ([A terrain](#a-terrain)).
-- **`examples/model-viewer`** shows a sample model or a `.glb` of your own, with the time of day, a floor and the model's clips. `main.js` has its calls to the engine; the control panel is beside it. **Copy this page** gives a file like the first page here, with the light, the exposure and the side of the model that you see: put the address of your own model in it.
-- **`examples/instancing`** draws one model up to 100,000 times. Each copy is an entity with its own `Transform` and the loaded model's `MeshRenderer` fields, and the renderer draws the copies of a mesh as instances. With `?turntable=1` in the address, a switch turns every copy in `onFrame` through one `scene.query` ([Many entities at once](#many-entities-at-once)).
+- **One page for each system**, each one file with a button that copies the whole page. Each loads the engine from the public address, works with a mouse and with a finger, and shows the start, an error and a lost graphics card:
 
-Serve the package's folder to open the last two, for example with `npx http-server node_modules/@game-crafters-guild/openengine-web`, and open `/examples/` at the address that it prints. They load the library and `coi-serviceworker.js` from it. Their models come from the addresses that name them, and `examples/ASSET_PROVENANCE.md` lists each with its license. The Damaged helmet is CC BY-NC 4.0: a page that shows it stays non-commercial. The SciFi and Flight helmets are hosted beside the demo pages, so another copy of the package lists them and cannot load them.
+  | Page | What it shows |
+  |---|---|
+  | `examples/light-and-sky.html` | A sundial: the hour, the day of the year, and the clouds. The snow is white, because the camera measures the light |
+  | `examples/terrain.html` | A walk with W, A, S and D through grass on land that the visitor chooses. The camera and the trees stand on the ground through `scene.heightAt` ([A terrain](#a-terrain)) |
+  | `examples/sea.html` | Waves, their size and their color, an island, and the view from below |
+  | `examples/effects.html` | Effects of the picture, each with the code that turns it on, and a button that shows the picture without it |
+  | `examples/materials.html` | One ball as gold, clay or glass, and two models with layers of their own |
+  | `examples/lamps-and-shadows.html` | A lamp that swings at night, with its light in lumens and its color in kelvin |
+  | `examples/animation.html` | Clips that fade into each other, their speed, and a hat on a bone |
+  | `examples/pick-and-move.html` | Blocks to click, drag along the ground, color, copy and take away |
+  | `examples/sound.html` | A bell with a place in the scene, and a chord from all sides |
+  | `examples/drive.html` | A truck on a terrain, with the keys, a stick or a finger, and a camera that follows |
+  | `examples/many-copies.html` | One model up to 100,000 times. A wave moves each copy through one `scene.query` ([Many entities at once](#many-entities-at-once)) |
+  | `examples/game.html` | A game of a minute: ten golden balls to find, with a clock and a sound |
+- **`examples/model-viewer`** shows a sample model or a `.glb` of your own, with the time of day, a floor and the model's clips. `main.js` has its calls to the engine; the control panel is beside it. **Copy this page** gives a file like the first page here, with the light, the exposure and the side of the model that you see: put the address of your own model in it.
+
+Serve the package's folder to open the model viewer, for example with `npx http-server node_modules/@game-crafters-guild/openengine-web`, and open `/examples/` at the address that it prints. It loads the library and `coi-serviceworker.js` from it. The models of the examples come from the addresses that name them, and `examples/ASSET_PROVENANCE.md` lists each with its license. The Damaged helmet is CC BY-NC 4.0: a page that shows it stays non-commercial. The SciFi and Flight helmets are hosted beside the demo pages, so another copy of the package lists them and cannot load them.

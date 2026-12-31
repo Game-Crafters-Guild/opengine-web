@@ -1,5 +1,5 @@
 // What every example page shows around its canvas: the status (in the panel, over the canvas
-// until the first frame, and beside a closed panel's title), the download bar along the top edge,
+// until the first complete picture, and beside a closed panel's title), the download bar along the top edge,
 // the frame-rate readout, the canvas area the panel and the overlays leave free, and where an orbit
 // frames a model in that area (fitToFreeArea). The pages import it; it calls into the page's
 // document and never into the engine.
@@ -54,7 +54,7 @@ export function showFailure(error) {
 }
 
 /**
- * Shows `text` as the status: in the panel, over the canvas until its first frame draws, and,
+ * Shows `text` as the status: in the panel, over the canvas until the first complete picture, and,
  * while a download runs (`downloading`), beside the panel's title, where a closed panel shows it.
  * @param {string} text @param {boolean} [downloading]
  */
@@ -67,8 +67,8 @@ export function setStatus(text, downloading = false) {
 /**
  * An onProgress for a download (the engine's, or a model's) that shows "Loading <label> 37%"
  * as the status and fills the bar along the page's top edge. A percentage, not megabytes: the
- * bytes are the network's only when the host sends their length. The bar has no value while a
- * size is unknown, and after the last byte, when the status says `whenDownloaded`.
+ * bytes are the network's only when the host sends their length. The bar has no value after the
+ * last byte, when the status says `whenDownloaded`.
  * @param {string} label @param {string} [whenDownloaded]
  */
 export function downloadProgress(label, whenDownloaded) {
@@ -76,11 +76,6 @@ export function downloadProgress(label, whenDownloaded) {
     bar.value = 0;
     return (/** @type {import('@game-crafters-guild/openengine-web').LoadProgress} */ { loaded, total }) => {
         bar.hidden = false;
-        if (!total) {
-            bar.removeAttribute('value');
-            setStatus(`Loading ${label}...`, true);
-            return;
-        }
         if (loaded === total && whenDownloaded) {
             bar.removeAttribute('value');
             setStatus(whenDownloaded, true);

@@ -20,7 +20,7 @@ Make a folder with one file, `index.html`, and open it in the browser. A double 
 <canvas></canvas>
 <script type="module">
   try {
-    const { Engine, Light, OrbitControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs');
+    const { Engine, Light, OrbitControls } = await import('https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.31-alpha.1/openengine.mjs');
     const canvas = document.querySelector('canvas');
     const engine = await Engine.create({ canvas });
     const scene = engine.scene;
@@ -35,7 +35,7 @@ Make a folder with one file, `index.html`, and open it in the browser. A double 
 </html>
 ```
 
-**You must see:** a sky with clouds down to the horizon. The first visit downloads 8.8 MB and then starts the engine, so the page stays white for up to 3 seconds with a connection of 100 Mbit/s and an NVIDIA GeForce RTX 5080. A later visit has no download, and the start still takes about half a second on the same computer. Both times are measured with 2026.12.1-alpha.1.
+**You must see:** a sky with clouds down to the horizon. The first visit downloads 9 MB and then starts the engine, so the page stays white for up to 3 seconds with a connection of 100 Mbit/s and an NVIDIA GeForce RTX 5080. A later visit has no download, and the start still takes about half a second on the same computer. Both times are measured with 2026.12.1-alpha.1.
 
 `Engine.create` makes a world with a sun, a sky and a camera, which stands 5 m before the middle of the world. `engine.run()` draws it from then on. Put the lines of each step below above the comment "Your next lines go above this one", in the order of the steps.
 
@@ -47,7 +47,7 @@ scene.create({ name: 'Floor', mesh: 'Plane', scale: [20, 1, 20] });   // 20 m by
 
 **You must see:** a light gray floor that ends before the horizon.
 
-Each thing in the scene is an entity. This one draws a plane that the engine has built in, 1 m wide, made 20 times wider along X and Z. Lengths are in meters, X goes to the right, Y up and Z forward, away from you.
+Each thing in the scene is an entity. This one draws a plane that the engine has built in, 1 m wide, made 20 times wider along X and Z. Lengths are in meters. X goes to the left, Y up and Z toward you.
 
 ## 3. Look around
 
@@ -77,7 +77,7 @@ const bottle = await scene.load('https://raw.githubusercontent.com/KhronosGroup/
 
 **You must see:** after the download of the model, a metal bottle on the pedestal, about as tall as the pedestal.
 
-The bottle is real size in its file, 26 cm, so the scene shows it four times as large. `anchor: 'Bottom'` puts the bottom of the model at `position`, wherever the origin of its file is. For a model of your own, put a `.glb` file on a web host and write its address here. The host must let other sites read the file (CORS).
+The bottle is real size in its file, 26 cm, so the scene shows it four times as large. `anchor: 'Bottom'` puts the bottom of the model at `position`, wherever the origin of its file is. For a model of your own, put a `.glb` file on a web host and write its address here. The host must let other sites read the file (CORS). For a file beside `index.html`, serve the folder, for example with `npx http-server`: a page that is opened from the disk cannot read it.
 
 ## 6. Bring the camera to it
 
@@ -85,9 +85,9 @@ The bottle is real size in its file, 26 cm, so the scene shows it four times as 
 controls.frame(bottle, { heading: 20, elevation: 10, seconds: 2 }).distance *= 1.5;
 ```
 
-**You must see:** the camera goes to the bottle in two seconds, to the side that the sun lights. The bottle is in the middle, with the top of the pedestal below it.
+**You must see:** the camera goes close to the bottle in two seconds. The bottle is in the middle, with the top of the pedestal below it.
 
-`frame` finds the distance that shows the whole model, whatever its size; `* 1.5` steps back a little. `heading` says the side in degrees: 0 is the front of the model. The camera went around to that front, so now X goes to the left.
+`frame` finds the distance that shows the whole model, whatever its size; `* 1.5` steps back a little. `heading` says the side in degrees: 0 is the front of the model, and 90 is its side at +X, on your left.
 
 ## 7. The end of the afternoon
 

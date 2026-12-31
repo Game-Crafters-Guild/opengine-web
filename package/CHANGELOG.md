@@ -2,6 +2,70 @@
 
 What changed in each release of `@game-crafters-guild/openengine-web`, for a page that uses it. An alpha can change names: the table under "Names that changed" says what to write now. An exact version in your import or in your `package.json` keeps your page as it is until you change it.
 
+## 2026.12.31-alpha.1
+
+Released on 31 December 2026, with engine 2026.12.1-alpha.2. The earlier release is 2026.12.30-alpha.2.
+
+### New
+
+- **The lights and the cameras of a model**: `scene.load` brings the lights (`KHR_lights_punctual`) and the cameras of a `.glb` or `.gltf` file, which it left out before. The lights are on and keep the brightness of the file, so a page that made its own lights in their place is brighter now: leave yours out, or switch one of the file off, `model.find('Bulb_light').enabled = false` for the node "Bulb". A camera arrives switched off: `scene.camera = model.find('Shot_camera')` draws with the camera of the node "Shot".
+- **A progress that is always a number**: `total` is never 0, because `onProgress` waits until the size is known, and only the last report has `loaded` equal to `total`. So `loaded / total` is always from 0 to 1. Before, a `.glb` that the server compresses, as GitHub Pages does, had no total, and a page that divided by it showed an error or no number. Now such a model reports from its first piece on.
+- **A switch for the controls**: while `controls.enabled` is false, `OrbitControls`, `FlyControls` and `FollowControls` write no camera and leave the pointer, the wheel and the keys to the page. `true` goes on from where the camera stands.
+
+### What throws now
+
+A wrong value that the picture showed as a riddle, or not at all, gives an error with the fix in its text.
+
+- **A new light without its type**: write `lamp.set(Light, { type: 'Point', intensity: 2_000_000 })`. Before, a light without a `type` was a second sun. `entity.add(Light)` throws too, because it takes no type, and an editor strikes it out. A page that wants a second sun writes `{ type: 'Directional' }`.
+- **A cut that changes nothing**: `scene.camera = shot` throws while a camera with a higher `priority` keeps the picture, and names that camera. Before, the console had a line about it.
+- **A pixel ratio or a width as `maxDrawingBufferPixels`**: the option counts all pixels, so a number below 10,000 throws. For half the width and half the height write `scene.camera.set(Camera, { renderScale: 0.5 })`.
+- **A light whose color is above 1**: `lamp.set(Light, { color: [255, 136, 0] })` and the same for `scene.sun.color` throw. Before, the light was 255 times too strong. Write `'rgb(255 136 0)'`, or numbers from 0 to 1, and make a light stronger with its `intensity`. A color that a read gave goes back in as it is, so `{ ...sun.get(Light) }` works while the sky drives the sun.
+- **`engine.time`, `engine.clock`, `engine.elapsedTime` and `engine.deltaTime`**: the error says where the time is, `engine.onFrame((dt) => { time += dt; })`. Before, they were undefined, and a position that was computed from them got the error.
+- **The material of a mesh by its component**: `cube.set(MeshRenderer, { material: red })` throws and names `cube.material = red`. A copy of the whole component, `cube.set(MeshRenderer, { ...other.get(MeshRenderer) })`, works as before.
+
+### Names that changed
+
+The old name throws, or is a type error, and the text names the new one.
+
+| Before | Now |
+|---|---|
+| `follow.damping` | `follow.smoothing`, in seconds as before |
+| `door.material.dispose()` on a part of a model | `door.material.reset()` takes off what the page wrote. `dispose()` ends a material of `scene.createMaterial` |
+| `lutAssetGuid`, `materialAssetGuid` and `modelAssetGuid` of a component | `lut`, `material` and `model` |
+| `debugView`, `debugMode`, `debugAlpha`, `focusDebugMode`, `focusDebugAlpha`, `foamDebugMode` and `showProbes` | Leave them out: they are for the editor |
+| `subSurfaceShallowCol`, `subSurfaceDepthMax`, `subSurfaceDepthPower`, `shorelineFoamMaxDepth` and `shorelineFoamStrength` of an `OceanSurface`, and `respectShallowWaterAttenuation` of an `OceanWaveSpectrum` | Leave them out: a sea of `scene.createSea` does not know its depth yet, so they changed nothing there |
+| `Camera.postProcessProfileId`, and the five fields of `SkyEnvironment` that end in `ShapeMode` | Leave them out: they changed nothing that a page can set |
+
+### What stands elsewhere now
+
+- **The first camera** stands at `[0, 1.5, 5]` and looks along -Z, so it sees the front of a model at the origin, the side that the sun lights. Before, it stood at `[0, 1.5, -5]` and saw the back. +X is on the left of the picture now. A page that sets only `scene.camera.position` looks the other way now. From a place with a negative z, such as `[0, 1, -4]`, it can show the sky and no object. Write `scene.camera.rotation = [0, 0, 0]`, and the page has its old view. A page that sets the position and calls `lookAt`, or that calls `controls.frame`, keeps its picture.
+
+### What the console says now
+
+Each line comes once and says what to write.
+
+- **An `async` callback** of `engine.onFrame` or `engine.onBeforeRender`: the engine does not wait for it, so after an `await` its code runs outside the frame.
+- **Limits of `OrbitControls` that stand the wrong way**, such as a `minDistance` above `maxDistance`: the camera stays at the lower limit, and no gesture changes that.
+- **A number that another field switches on**: `exposure`, `manualExposureEV`, `shutterTime` and `iso` of a camera without their word in `exposureControl`, and `msaaSamples` with an `antiAliasing` that is not MSAA.
+
+### Fixed
+
+- **A sharp picture on a sharp screen**: on a page of your own the engine draws each pixel of the canvas. Before, on a screen with a `devicePixelRatio` above 1, it drew the scene at the CSS size and made the picture larger. A page that set a `renderScale` of `devicePixelRatio` for this leaves it out. More pixels take more time of the graphics card, so the canvas has a limit that fits this:
+  - **On a computer** the default of `maxDrawingBufferPixels` is 4,000,000. Before, there was none, and only the canvas had the pixels: one of 1920 x 1080 at a `devicePixelRatio` of 2 is about 2667 x 1500 pixels now and was 3840 x 2160, also in the picture of `engine.screenshot()`.
+  - **On a phone or tablet** the default is 650,000 and was 1,000,000. The scene has all of these pixels now. On an upright phone of 411 x 785 it had 322,635, so it takes more time than before: try your page on a phone. A tablet with more CSS pixels than that keeps one for each of them.
+  - No default goes below one pixel for each CSS pixel. For the old number of pixels give `maxDrawingBufferPixels: canvas.clientWidth * canvas.clientHeight` to `Engine.create`: it counts for the size that the canvas has then.
+  - An exported game (`project`) keeps its limits, 1,000,000 pixels on a phone or tablet and none on a computer. On a large tablet its canvas and its scene also have at least one pixel for each CSS pixel now.
+- By day a white floor and snow stay light. Before, the camera read their brightness as too much light and drew them gray, and the rest of the picture darker.
+- A page that is opened with a double click (a `file:` address) and loads a file gets the reason in the error: a browser reads no file from the disk for a page, so start a small server.
+- Directly after `scene.createTerrain` and a move of the camera, `await engine.whenReady()` and `await engine.screenshot()` wait until the land has its triangles. Before, the first picture could show it with coarse ones.
+- Directly after `scene.createTerrain`, `ground.bounds` holds the whole land, so `controls.frame(ground)` puts the camera at the right height. Before, the box was flat for some frames.
+- A worker thread that the browser does not start no longer ends `Engine.create`: the engine asks for it once more, and then starts with the others. A warning in the console says how many run. With fewer than five the start still fails, and the error names the file.
+- A terrain takes only as much of the GPU's memory for its triangles as the view needs: at the default `size` 54 to 107 MB on an upright phone. Before, it was about 215 MB in each view.
+- A page with a small model takes less of the GPU's memory: the space for meshes grows with the meshes, and the pictures of the reflections exist only while a camera uses `ScreenSpaceReflectionsEffect`.
+- With global illumination (`DDGIVolume`), the first model with a skeleton no longer stops the picture for a moment.
+- An exported game on a page without threads draws Arabic and Hebrew with their joined letters in the right order, and draws ligatures. Before, each letter stood alone there.
+- An exported game that asks for the full screen or the pointer keeps a press of the visitor while the browser still refuses the request before it. Before, that press was lost.
+
 ## 2026.12.30-alpha.2
 
 Released on 30 December 2026, with engine 2026.12.1-alpha.2. The earlier release is 2026.12.1-alpha.1.

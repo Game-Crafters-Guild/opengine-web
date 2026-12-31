@@ -44,13 +44,10 @@
     form.querySelector('fieldset').disabled = state !== 'gone';
   };
   const onProgress = ({ loaded, total }) => {
-    const bar = cover.querySelector('progress');
-    if (loaded < total) {
-      bar.value = loaded / total;
-      return;
-    }
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
     say('Starting the engine');
-    bar.removeAttribute('value');   // nobody knows how long: the bar runs. The total of a compressed model is 0, too
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
   };
   const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
   const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
@@ -73,7 +70,7 @@
   };
 </script>
 <script type="module">
-  import { Camera, Engine, OrbitControls, VolumetricClouds } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs';
+  import { Camera, Engine, OrbitControls, VolumetricClouds } from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.31-alpha.1/openengine.mjs';
 
   const engine = await Engine.create({ canvas: document.querySelector('canvas'), onProgress, onError });
   const { scene } = engine;

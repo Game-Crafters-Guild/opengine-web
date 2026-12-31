@@ -45,13 +45,10 @@
     form.querySelector('fieldset').disabled = state !== 'gone';
   };
   const onProgress = ({ loaded, total }) => {
-    const bar = cover.querySelector('progress');
-    if (loaded < total) {
-      bar.value = loaded / total;
-      return;
-    }
+    cover.querySelector('progress').value = loaded / total;
+    if (loaded < total) return;
     say('Starting the engine');
-    bar.removeAttribute('value');   // nobody knows how long: the bar runs. The total of a compressed model is 0, too
+    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
   };
   const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
   const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
@@ -76,7 +73,7 @@
 <script type="module">
   import { Camera, Engine, OrbitControls, AmbientOcclusionEffect, BloomEffect, ColorFilterEffect, ColorGradeEffect, CrtEffect, CubeLutEffect, DepthOfFieldEffect,
     FilmSimulationEffect, HeatDistortionEffect, HeightFogEffect, ScreenSpaceReflectionsEffect, VhsEffect, VignetteEffect, VolumetricFogEffect }
-    from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.30-alpha.2/openengine.mjs';
+    from 'https://cdn.jsdelivr.net/npm/@game-crafters-guild/openengine-web@2026.12.31-alpha.1/openengine.mjs';
 
   const engine = await Engine.create({ canvas: document.querySelector('canvas'), onProgress, onError });
   const { scene } = engine;
@@ -101,7 +98,7 @@
     'Dirt on the lens': () => scene.effects.set(BloomEffect, { lensDirtEnabled: true, lensDirtIntensity: 5 }),
     'Dense haze': () => scene.effects.set(HeightFogEffect, { minDistance: 5, smoothLength: 10, maxDistance: 60 }),
     'Fog in the light of the sun': () => scene.effects.set(VolumetricFogEffect, { density: 0.05 }),
-    'The colors of a table': () => scene.effects.set(CubeLutEffect, { lutAssetGuid: table }),
+    'The colors of a table': () => scene.effects.set(CubeLutEffect, { lut: table }),
     'A color over the picture': () => scene.effects.set(ColorFilterEffect, { color: 'orange' }),
     'No colors': () => scene.effects.set(ColorGradeEffect, { saturation: 0 }),
     'Dark corners': () => scene.effects.set(VignetteEffect, { intensity: 1 }),
