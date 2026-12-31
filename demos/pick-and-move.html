@@ -43,10 +43,13 @@
     form.querySelector('fieldset').disabled = state !== 'gone';
   };
   const onProgress = ({ loaded, total }) => {
-    cover.querySelector('progress').value = loaded / total;
-    if (loaded < total) return;
+    const bar = cover.querySelector('progress');
+    if (loaded < total) {
+      bar.value = loaded / total;
+      return;
+    }
     say('Starting the engine');
-    cover.querySelector('progress').removeAttribute('value');   // nobody knows how long: the bar runs
+    bar.removeAttribute('value');   // nobody knows how long: the bar runs. The total of a compressed model is 0, too
   };
   const onError = (error) => say(error.code === 'DeviceLost' ? 'The graphics card went away. Load the page again.' : error.message, 'error');
   const onFailure = (error) => { if (cover.className !== 'gone') onError(error); };
